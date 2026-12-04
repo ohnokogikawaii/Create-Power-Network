@@ -1,13 +1,12 @@
-
 package com.github.ohnokogikawaii.wire;
 
+import com.github.ohnokogikawaii.client.JumperControlPointPlacement;
 import com.github.ohnokogikawaii.insulator.StrainInsulatorBlock;
 import com.github.ohnokogikawaii.insulator.StrainInsulatorBlockEntity;
-import com.github.ohnokogikawaii.registry.ModEntities;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.UseOnContext;
@@ -25,7 +24,24 @@ public class JumperWireItem extends WireItem {
             Vec3 connection
     ) {}
 
+    private record PendingPlacement(
+            BlockPos startPos,
+            BlockPos endPos,
+            Vec3 startConnection,
+            Vec3 endConnection,
+            net.minecraft.resources.ResourceLocation wireTypeId
+    ) {}
+
+    // サーバー側の始点選択
     private static final Map<UUID, Selection> STARTS =
+            new ConcurrentHashMap<>();
+
+    // サーバー側の仮設置情報
+    private static final Map<UUID, PendingPlacement> PENDING =
+            new ConcurrentHashMap<>();
+
+    // クライアント側の始点選択
+    private static final Map<UUID, Selection> CLIENT_STARTS =
             new ConcurrentHashMap<>();
 
     public JumperWireItem(
@@ -47,10 +63,14 @@ public class JumperWireItem extends WireItem {
 
         UUID playerId = player.getUUID();
 
+        // Shift右クリックでキャンセル
         if (player.isShiftKeyDown()) {
-            if (!level.isClientSide) {
-                STARTS.remove(playerId);
 
+            STARTS.remove(playerId);
+            PENDING.remove(playerId);
+            CLIENT_STARTS.remove(playerId);
+
+            if (!level.isClientSide) {
                 player.displayClientMessage(
                         Component.literal(
                                 "ジャンパ線の敷設をキャンセルしました。"
@@ -70,10 +90,6 @@ public class JumperWireItem extends WireItem {
             return InteractionResult.PASS;
         }
 
-        if (level.isClientSide) {
-            return InteractionResult.SUCCESS;
-        }
-
         if (!(level.getBlockEntity(clickedPos)
                 instanceof StrainInsulatorBlockEntity clickedEntity)) {
             return InteractionResult.SUCCESS;
@@ -85,9 +101,66 @@ public class JumperWireItem extends WireItem {
                         clickedPos
                 );
 
+        /*
+         * クライアント側の処理
+         *
+         * 1つ目の碍子を記憶し、
+         * 2つ目の碍子を選択したら仮設置を開始する。
+         */
+        if (level.isClientSide) {
+
+            Selection start = CLIENT_STARTS.get(playerId);
+
+            if (start == null) {
+
+                if (!clickedEntity.canAddJumperWire()) {
+                    return InteractionResult.SUCCESS;
+                }
+
+                CLIENT_STARTS.put(
+                        playerId,
+                        new Selection(clickedPos, connection)
+                );
+
+                return InteractionResult.SUCCESS;
+            }
+
+            if (start.pos().equals(clickedPos)) {
+                return InteractionResult.SUCCESS;
+            }
+
+            if (!clickedEntity.canAddJumperWire()) {
+                return InteractionResult.SUCCESS;
+            }
+
+            CLIENT_STARTS.remove(playerId);
+
+            /*
+             * 仮のWireEntityを作成して制御点編集モードへ渡す。
+             * このEntityはワールドには登録しない。
+             */
+            JumperControlPointPlacement.startNewPlacement(
+                    level,
+                    start.connection(),
+                    connection,
+                    start.pos(),
+                    clickedPos,
+                    getWireTypeId()
+            );
+
+            return InteractionResult.SUCCESS;
+        }
+
+        /*
+         * サーバー側の処理
+         *
+         * この段階ではWireEntityを生成・登録しない。
+         * 最終確定パケットを受信した時点で生成する。
+         */
+
         Selection start = STARTS.get(playerId);
 
-        // 1か所目を選択
+        // 1つ目の碍子を選択
         if (start == null) {
 
             if (!clickedEntity.canAddJumperWire()) {
@@ -116,7 +189,7 @@ public class JumperWireItem extends WireItem {
             return InteractionResult.SUCCESS;
         }
 
-        // 同じ耐張碍子は選択できない
+        // 同じ碍子は選択できない
         if (start.pos().equals(clickedPos)) {
             player.displayClientMessage(
                     Component.literal(
@@ -155,8 +228,9 @@ public class JumperWireItem extends WireItem {
             return InteractionResult.SUCCESS;
         }
 
-        // 既に同じ2か所を接続しているジャンパ線があるか確認
-        if (level instanceof ServerLevel serverLevel) {
+        // 同じ碍子間に既存のジャンパ線がないか確認
+        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
+
             for (UUID wireId : startEntity.getJumperWireIds()) {
 
                 if (!clickedEntity.getJumperWireIds().contains(wireId)) {
@@ -185,6 +259,7 @@ public class JumperWireItem extends WireItem {
                 WireTypeManager.get(getWireTypeId());
 
         if (wireType == null) {
+            STARTS.remove(playerId);
             return InteractionResult.SUCCESS;
         }
 
@@ -204,80 +279,41 @@ public class JumperWireItem extends WireItem {
             return InteractionResult.SUCCESS;
         }
 
-        // ジャンパ線エンティティを生成
-        WireEntity wire = new WireEntity(
-                level,
-                start.connection(),
-                connection,
-                start.pos(),
-                clickedPos,
-                false,
-                false,
-                getWireTypeId()
+        // 終点まで選択した状態を保存する。ここではまだ設置しない。
+        PENDING.put(
+                playerId,
+                new PendingPlacement(
+                        start.pos(),
+                        clickedPos,
+                        start.connection(),
+                        connection,
+                        getWireTypeId()
+                )
         );
-
-        wire.setJumperWire(true);
-
-        // ジャンパ線の経路とブロックの衝突を確認
-        if (!WireCollisionUtil.canPlaceWire(level, wire)) {
-            player.displayClientMessage(
-                    Component.literal(
-                            "ジャンパ線の経路上に障害物があるため、敷設できません。"
-                    ).withStyle(ChatFormatting.RED),
-                    true
-            );
-
-            return InteractionResult.SUCCESS;
-        }
-
-        if (!level.addFreshEntity(wire)) {
-            player.displayClientMessage(
-                    Component.literal(
-                            "ジャンパ線の生成に失敗しました。"
-                    ).withStyle(ChatFormatting.RED),
-                    true
-            );
-
-            return InteractionResult.SUCCESS;
-        }
-
-        // 両側の耐張碍子にジャンパ線UUIDを登録
-        boolean startRegistered =
-                startEntity.addJumperWire(wire.getUUID());
-
-        boolean endRegistered =
-                startRegistered
-                        && clickedEntity.addJumperWire(wire.getUUID());
-
-        if (!startRegistered || !endRegistered) {
-
-            if (startRegistered) {
-                startEntity.removeJumperWire(wire.getUUID());
-            }
-
-            clickedEntity.removeJumperWire(wire.getUUID());
-
-            wire.discard();
-
-            player.displayClientMessage(
-                    Component.literal(
-                            "ジャンパ線の接続登録に失敗しました。"
-                    ).withStyle(ChatFormatting.RED),
-                    true
-            );
-
-            return InteractionResult.SUCCESS;
-        }
 
         STARTS.remove(playerId);
 
         player.displayClientMessage(
                 Component.literal(
-                        "ジャンパ線を接続しました。"
-                ).withStyle(ChatFormatting.GREEN),
+                        "ジャンパ線の経路を調整してください。左クリック2回で設置します。"
+                ).withStyle(ChatFormatting.YELLOW),
                 true
         );
 
         return InteractionResult.SUCCESS;
+    }
+
+    /**
+     * 最終確定時にネットワーク処理から呼び出す。
+     */
+    public static PendingPlacement getPendingPlacement(UUID playerId) {
+        return PENDING.get(playerId);
+    }
+
+    /**
+     * 仮設置情報を解除する。
+     */
+    public static void clearPendingPlacement(UUID playerId) {
+        PENDING.remove(playerId);
     }
 }
