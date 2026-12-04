@@ -1,7 +1,7 @@
 package com.github.ohnokogikawaii.network;
 
 import com.github.ohnokogikawaii.PowerNetwork;
-import com.github.ohnokogikawaii.wire.WireEntity;
+import com.github.ohnokogikawaii.wire.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -17,10 +17,6 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import com.github.ohnokogikawaii.insulator.StrainInsulatorBlock;
 import com.github.ohnokogikawaii.insulator.StrainInsulatorBlockEntity;
-import com.github.ohnokogikawaii.wire.JumperWireItem;
-import com.github.ohnokogikawaii.wire.WireCollisionUtil;
-import com.github.ohnokogikawaii.wire.WireType;
-import com.github.ohnokogikawaii.wire.WireTypeManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -313,6 +309,36 @@ public final class JumperControlPointNetwork {
                     true
             );
         }
+        // 制御点追加後の仮経路を生成する。
+        var previewPath = JumperWireGeometry.getPath(
+                wire,
+                storedPosition,
+                -1
+        );
+
+// 障害物との衝突を確認する。
+        if (!WireCollisionUtil.canPlaceJumperPath(
+                level,
+                wire,
+                previewPath
+        )) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "制御点を追加すると電線が障害物に接触します。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+        if (!wire.addJumperControlPoint(storedPosition)) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "制御点を追加できません。最大数に達している可能性があります。"
+                    ),
+                    true
+            );
+        }
     }
 
     /**
@@ -389,10 +415,35 @@ public final class JumperControlPointNetwork {
             return;
         }
 
-        wire.reorderJumperControlPoint(
+        // まず仮に順番を変更する。
+        if (!wire.reorderJumperControlPoint(
                 payload.fromIndex(),
                 payload.toIndex()
-        );
+        )) {
+            return;
+        }
+
+// 並べ替え後の経路を検査する。
+        var previewPath = JumperWireGeometry.getPath(wire);
+
+        if (!WireCollisionUtil.canPlaceJumperPath(
+                level,
+                wire,
+                previewPath
+        )) {
+            // 衝突する場合は元の順番に戻す。
+            wire.reorderJumperControlPoint(
+                    payload.toIndex(),
+                    payload.fromIndex()
+            );
+
+            player.displayClientMessage(
+                    Component.literal(
+                            "並べ替えると電線が障害物に接触します。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+        }
     }
 
     /**
@@ -478,6 +529,29 @@ public final class JumperControlPointNetwork {
         // Geometry側の+0.5Yに合わせて保存座標へ戻す。
         Vec3 storedPosition = displayPosition.add(0.0, -0.5, 0.0);
 
+        // 制御点移動後の仮経路を生成する。
+        var previewPath = JumperWireGeometry.getPath(
+                wire,
+                storedPosition,
+                payload.index()
+        );
+
+// 障害物との衝突を確認する。
+        if (!WireCollisionUtil.canPlaceJumperPath(
+                level,
+                wire,
+                previewPath
+        )) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "制御点を移動すると電線が障害物に接触します。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+// 問題がなければ移動を確定する。
         wire.moveJumperControlPoint(
                 payload.index(),
                 storedPosition
