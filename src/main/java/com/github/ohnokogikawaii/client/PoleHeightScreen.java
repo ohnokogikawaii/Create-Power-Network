@@ -1,7 +1,7 @@
-
 package com.github.ohnokogikawaii.client;
 
 import com.github.ohnokogikawaii.network.PoleNetwork;
+import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -12,12 +12,15 @@ public class PoleHeightScreen extends Screen {
 
     private final BlockPos polePos;
 
-    private int height;
+    private int poleHeight;
 
     private String statusMessage = "";
 
+    private boolean removed = false;
+
     private Button decreaseButton;
     private Button increaseButton;
+    private Button removeButton;
 
     public PoleHeightScreen(
             BlockPos polePos,
@@ -26,32 +29,30 @@ public class PoleHeightScreen extends Screen {
         super(Component.literal("電柱設定"));
 
         this.polePos = polePos;
-        this.height = height;
+        this.poleHeight = height;
     }
 
     public BlockPos getPolePos() {
         return polePos;
     }
 
-    public void updateHeight(
+    public void updateStatus(
             int newHeight,
-            boolean success
+            boolean success,
+            String message,
+            boolean removed
     ) {
-        this.height = newHeight;
-
-        if (success) {
-            statusMessage = "高さを変更しました。";
-        } else {
-            statusMessage = "変更できません。障害物や取付金具を確認してください。";
-        }
+        this.poleHeight = newHeight;
+        this.statusMessage = message;
+        this.removed = removed;
 
         updateButtons();
     }
 
     @Override
     protected void init() {
-        int centerX = width / 2;
-        int centerY = height / 2;
+        int centerX = this.width / 2;
+        int centerY = this.height / 2;
 
         decreaseButton = addRenderableWidget(
                 Button.builder(
@@ -77,13 +78,25 @@ public class PoleHeightScreen extends Screen {
                 ).build()
         );
 
+        removeButton = addRenderableWidget(
+                Button.builder(
+                        Component.literal("電柱を撤去"),
+                        button -> requestRemovePole()
+                ).bounds(
+                        centerX - 55,
+                        centerY + 55,
+                        110,
+                        20
+                ).build()
+        );
+
         addRenderableWidget(
                 Button.builder(
                         Component.literal("閉じる"),
                         button -> onClose()
                 ).bounds(
                         centerX - 40,
-                        centerY + 45,
+                        centerY + 85,
                         80,
                         20
                 ).build()
@@ -93,17 +106,19 @@ public class PoleHeightScreen extends Screen {
     }
 
     private void requestHeightChange(int amount) {
-        int requestedHeight = height + amount;
-
-        if (requestedHeight < 1
-                || requestedHeight >
-                com.github.ohnokogikawaii.utility_pole
-                        .PoleBlockEntity.MAX_ABOVE_GROUND_HEIGHT) {
+        if (removed) {
             return;
         }
 
-        statusMessage = "変更を確認しています...";
+        int requestedHeight = poleHeight + amount;
 
+        if (requestedHeight < 1
+                || requestedHeight >
+                PoleBlockEntity.MAX_ABOVE_GROUND_HEIGHT) {
+            return;
+        }
+
+        statusMessage = "高さを変更しています...";
         updateButtons();
 
         PoleNetwork.requestSetHeight(
@@ -112,16 +127,31 @@ public class PoleHeightScreen extends Screen {
         );
     }
 
+    private void requestRemovePole() {
+        if (removed) {
+            return;
+        }
+
+        statusMessage = "撤去可能か確認しています...";
+        updateButtons();
+
+        PoleNetwork.requestRemovePole(polePos);
+    }
+
     private void updateButtons() {
         if (decreaseButton != null) {
-            decreaseButton.active = height > 1;
+            decreaseButton.active =
+                    !removed && poleHeight > 1;
         }
 
         if (increaseButton != null) {
             increaseButton.active =
-                    height <
-                            com.github.ohnokogikawaii.utility_pole
-                                    .PoleBlockEntity.MAX_ABOVE_GROUND_HEIGHT;
+                    !removed &&
+                            poleHeight < PoleBlockEntity.MAX_ABOVE_GROUND_HEIGHT;
+        }
+
+        if (removeButton != null) {
+            removeButton.active = !removed;
         }
     }
 
@@ -139,14 +169,23 @@ public class PoleHeightScreen extends Screen {
                 partialTick
         );
 
-        int centerX = width / 2;
-        int centerY = height / 2;
+        int centerX = this.width / 2;
+        int centerY = this.height / 2;
+
+        // GUI本体の背景を描画して、背後のぼかしと区別する
+        guiGraphics.fill(
+                centerX - 125,
+                centerY - 75,
+                centerX + 125,
+                centerY + 125,
+                0xEE202020
+        );
 
         guiGraphics.drawCenteredString(
                 font,
                 "電柱設定",
                 centerX,
-                centerY - 55,
+                centerY - 60,
                 0xFFFFFF
         );
 
@@ -154,15 +193,15 @@ public class PoleHeightScreen extends Screen {
                 font,
                 "地上部分の高さ",
                 centerX,
-                centerY - 30,
+                centerY - 35,
                 0xFFFFFF
         );
 
         guiGraphics.drawCenteredString(
                 font,
-                height + " ブロック",
+                poleHeight + " ブロック",
                 centerX,
-                centerY - 12,
+                centerY - 17,
                 0xFFFF55
         );
 
@@ -175,12 +214,16 @@ public class PoleHeightScreen extends Screen {
         );
 
         if (!statusMessage.isEmpty()) {
+            int messageColor = statusMessage.contains("できません")
+                    ? 0xFFFF5555
+                    : 0xFFFFFF;
+
             guiGraphics.drawCenteredString(
                     font,
                     statusMessage,
                     centerX,
-                    centerY + 75,
-                    0xFFFFFF
+                    centerY + 112,
+                    messageColor
             );
         }
 

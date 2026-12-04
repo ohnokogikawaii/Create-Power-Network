@@ -1,19 +1,16 @@
-
 package com.github.ohnokogikawaii.network;
 
 import com.github.ohnokogikawaii.PowerNetwork;
-import com.github.ohnokogikawaii.client.PoleHeightScreen;
 import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.ByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -29,13 +26,12 @@ public final class PoleNetwork {
     private PoleNetwork() {
     }
 
-    /**
-     * サーバーからクライアントへGUIの表示・更新情報を送る。
-     */
     public record OpenPoleScreenPayload(
             BlockPos pos,
             int height,
-            boolean success
+            boolean success,
+            String message,
+            boolean removed
     ) implements CustomPacketPayload {
 
         public static final Type<OpenPoleScreenPayload> TYPE =
@@ -56,6 +52,10 @@ public final class PoleNetwork {
                 OpenPoleScreenPayload::height,
                 ByteBufCodecs.BOOL,
                 OpenPoleScreenPayload::success,
+                ByteBufCodecs.STRING_UTF8,
+                OpenPoleScreenPayload::message,
+                ByteBufCodecs.BOOL,
+                OpenPoleScreenPayload::removed,
                 OpenPoleScreenPayload::new
         );
 
@@ -65,9 +65,6 @@ public final class PoleNetwork {
         }
     }
 
-    /**
-     * クライアントからサーバーへ高さ変更を要求する。
-     */
     public record SetPoleHeightPayload(
             BlockPos pos,
             int height
@@ -98,63 +95,60 @@ public final class PoleNetwork {
         }
     }
 
+    public record RemovePolePayload(
+            BlockPos pos
+    ) implements CustomPacketPayload {
+
+        public static final Type<RemovePolePayload> TYPE =
+                new Type<>(
+                        ResourceLocation.fromNamespaceAndPath(
+                                PowerNetwork.MODID,
+                                "remove_pole"
+                        )
+                );
+
+        public static final StreamCodec<
+                RegistryFriendlyByteBuf,
+                RemovePolePayload
+                > STREAM_CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC,
+                RemovePolePayload::pos,
+                RemovePolePayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     @SubscribeEvent
     public static void registerPayloads(
             RegisterPayloadHandlersEvent event
     ) {
-        event.registrar("1").playToClient(
+        var registrar = event.registrar("1");
+
+        registrar.playToClient(
                 OpenPoleScreenPayload.TYPE,
                 OpenPoleScreenPayload.STREAM_CODEC,
-                PoleNetwork::handleOpenScreen
+                (payload, context) -> {
+                    // クライアント側の処理はPoleClientNetworkで登録
+                }
         );
 
-        event.registrar("1").playToServer(
+        registrar.playToServer(
                 SetPoleHeightPayload.TYPE,
                 SetPoleHeightPayload.STREAM_CODEC,
                 PoleNetwork::handleSetHeight
         );
+
+        registrar.playToServer(
+                RemovePolePayload.TYPE,
+                RemovePolePayload.STREAM_CODEC,
+                PoleNetwork::handleRemovePole
+        );
     }
 
-    /**
-     * クライアント側でGUIを開く・更新する。
-     */
-    private static void handleOpenScreen(
-            OpenPoleScreenPayload payload,
-            IPayloadContext context
-    ) {
-        context.enqueueWork(() -> {
-            net.minecraft.client.Minecraft minecraft =
-                    net.minecraft.client.Minecraft.getInstance();
-
-            if (minecraft.screen instanceof PoleHeightScreen screen
-                    && screen.getPolePos().equals(payload.pos())) {
-
-                screen.updateHeight(
-                        payload.height(),
-                        payload.success()
-                );
-            } else {
-                minecraft.setScreen(
-                        new PoleHeightScreen(
-                                payload.pos(),
-                                payload.height()
-                        )
-                );
-
-                if (!payload.success()
-                        && minecraft.screen instanceof PoleHeightScreen screen) {
-                    screen.updateHeight(
-                            payload.height(),
-                            false
-                    );
-                }
-            }
-        });
-    }
-
-    /**
-     * 高さ変更要求をサーバー側で検証する。
-     */
     private static void handleSetHeight(
             SetPoleHeightPayload payload,
             IPayloadContext context
@@ -164,20 +158,14 @@ public final class PoleNetwork {
                 return;
             }
 
-            if (!(player.level()
-                    instanceof net.minecraft.server.level.ServerLevel level)) {
+            if (!(player.level() instanceof ServerLevel level)) {
                 return;
             }
 
             BlockPos pos = payload.pos();
 
-            // プレイヤーが電柱から離れすぎていないか確認。
-            if (player.distanceToSqr(pos.getCenter()) > 64.0) {
-                return;
-            }
-
-            // チャンクが読み込まれているか確認。
-            if (!level.isLoaded(pos)) {
+            if (player.distanceToSqr(pos.getCenter()) > 64.0
+                    || !level.isLoaded(pos)) {
                 return;
             }
 
@@ -187,54 +175,125 @@ public final class PoleNetwork {
                 return;
             }
 
-            int requestedHeight = payload.height();
-
             boolean success = pole.setAboveGroundHeight(
-                    requestedHeight
+                    payload.height()
             );
 
-            // 実際に保存されている高さを返す。
-            PacketDistributor.sendToPlayer(
+            sendScreenUpdate(
                     player,
-                    new OpenPoleScreenPayload(
-                            pos,
-                            pole.getAboveGroundHeight(),
-                            success
-                    )
+                    pos,
+                    pole.getAboveGroundHeight(),
+                    success,
+                    success
+                            ? "高さを変更しました。"
+                            : "変更できません。障害物や取付設備を確認してください。",
+                    false
             );
         });
     }
 
-    /**
-     * GUIを開く。
-     */
-    public static void openPoleScreen(
+    private static void handleRemovePole(
+            RemovePolePayload payload,
+            IPayloadContext context
+    ) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) {
+                return;
+            }
+
+            if (!(player.level() instanceof ServerLevel level)) {
+                return;
+            }
+
+            BlockPos pos = payload.pos();
+
+            if (player.distanceToSqr(pos.getCenter()) > 64.0
+                    || !level.isLoaded(pos)) {
+                return;
+            }
+
+            BlockEntity entity = level.getBlockEntity(pos);
+
+            if (!(entity instanceof PoleBlockEntity pole)) {
+                return;
+            }
+
+            // 取り付け設備があれば撤去しない
+            if (!pole.canRemoveStructure()) {
+                sendScreenUpdate(
+                        player,
+                        pos,
+                        pole.getAboveGroundHeight(),
+                        false,
+                        "取り付け設備があるため撤去できません。",
+                        false
+                );
+                return;
+            }
+
+            int oldHeight = pole.getAboveGroundHeight();
+
+            // 操作ブロックを削除するとonRemoveから電柱構造も削除される
+            level.removeBlock(pos, false);
+
+            sendScreenUpdate(
+                    player,
+                    pos,
+                    oldHeight,
+                    true,
+                    "電柱を撤去しました。",
+                    true
+            );
+        });
+    }
+
+    private static void sendScreenUpdate(
             ServerPlayer player,
             BlockPos pos,
-            int height
+            int height,
+            boolean success,
+            String message,
+            boolean removed
     ) {
         PacketDistributor.sendToPlayer(
                 player,
                 new OpenPoleScreenPayload(
                         pos,
                         height,
-                        true
+                        success,
+                        message,
+                        removed
                 )
         );
     }
 
-    /**
-     * 高さ変更要求を送る。
-     */
+    public static void openPoleScreen(
+            ServerPlayer player,
+            BlockPos pos,
+            int height
+    ) {
+        sendScreenUpdate(
+                player,
+                pos,
+                height,
+                true,
+                "",
+                false
+        );
+    }
+
     public static void requestSetHeight(
             BlockPos pos,
             int height
     ) {
         PacketDistributor.sendToServer(
-                new SetPoleHeightPayload(
-                        pos,
-                        height
-                )
+                new SetPoleHeightPayload(pos, height)
+        );
+    }
+
+    public static void requestRemovePole(BlockPos pos) {
+        PacketDistributor.sendToServer(
+                new RemovePolePayload(pos)
         );
     }
 }

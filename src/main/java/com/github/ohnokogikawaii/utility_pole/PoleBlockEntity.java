@@ -177,6 +177,43 @@ public class PoleBlockEntity extends BlockEntity {
         return true;
     }
 
+    /**
+     * 電柱の撤去が可能か確認する。
+     * 電柱に取り付け設備がある場合は撤去不可。
+     */
+    public boolean canRemoveStructure() {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+
+        // 地中3段、操作ブロック、地上最大19段を検査
+        for (int i = -FIXED_UNDERGROUND_DEPTH;
+             i < MAX_ABOVE_GROUND_HEIGHT;
+             i++) {
+
+            BlockPos polePartPos = worldPosition.offset(0, i, 0);
+
+            if (!level.isLoaded(polePartPos)) {
+                return false;
+            }
+
+            // 電柱部分の周囲6方向を検査
+            for (Direction direction : Direction.values()) {
+                BlockPos adjacent = polePartPos.relative(direction);
+
+                if (!level.isLoaded(adjacent)) {
+                    return false;
+                }
+
+                if (level.getBlockState(adjacent).is(POLE_ATTACHMENTS)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
 
     /**
      * 制御ブロックを撤去したときに、
