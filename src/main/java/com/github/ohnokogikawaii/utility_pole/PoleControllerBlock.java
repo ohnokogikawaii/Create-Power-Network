@@ -36,17 +36,19 @@ public class PoleControllerBlock extends BaseEntityBlock {
                 || state.is(BlockTags.BASE_STONE_OVERWORLD);
     }
 
+
     @Override
     public BlockState getStateForPlacement(
             BlockPlaceContext context
     ) {
-        // 地面の上面からのみ設置可能。
+        // 地面の上面をクリックした場合のみ設置可能。
         if (context.getClickedFace() != Direction.UP) {
             return null;
         }
 
-        BlockPos controllerPos =
-                context.getClickedPos().above();
+        // getClickedPos() は既に設置予定位置。
+        // ここでさらに above() してはいけない。
+        BlockPos controllerPos = context.getClickedPos();
 
         // 地上部分の設置予定位置を確認。
         for (int i = 1;
@@ -78,6 +80,7 @@ public class PoleControllerBlock extends BaseEntityBlock {
 
         return defaultBlockState();
     }
+
 
     @Override
     public BlockEntity newBlockEntity(
