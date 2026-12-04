@@ -6,6 +6,7 @@ import com.github.ohnokogikawaii.insulator.InsulatorBlockEntity;
 import com.github.ohnokogikawaii.insulator.StrainInsulatorBlockEntity;
 import com.github.ohnokogikawaii.pas.PASBlockEntity;
 import com.github.ohnokogikawaii.pas.SOGBlockEntity;
+import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
@@ -67,6 +68,16 @@ public final class ModBlockEntities {
                     () -> BlockEntityType.Builder.of(
                             StrainInsulatorBlockEntity::new,
                             ModBlocks.STRAIN_INSULATOR.get()
+                    ).build(null)
+            );
+
+    public static final Supplier<BlockEntityType<PoleBlockEntity>>
+            UTILITY_POLE =
+            BLOCK_ENTITY_TYPES.register(
+                    "utility_pole",
+                    () -> BlockEntityType.Builder.of(
+                            PoleBlockEntity::new,
+                            ModBlocks.UTILITY_POLE_CONTROLLER.get()
                     ).build(null)
             );
 

@@ -157,6 +157,12 @@ public final class ModItems {
                     )
             );
 
+    public static final DeferredItem<BlockItem> UTILITY_POLE_CONTROLLER =
+            ITEMS.registerSimpleBlockItem(
+                    "utility_pole_controller",
+                    ModBlocks.UTILITY_POLE_CONTROLLER
+            );
+
     private ModItems() {
     }
 

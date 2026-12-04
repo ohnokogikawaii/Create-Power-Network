@@ -10,6 +10,8 @@ import com.github.ohnokogikawaii.pas.PASOperatingLeverBlock;
 import com.github.ohnokogikawaii.pas.PASOperatingRopeBlock;
 import com.github.ohnokogikawaii.pas.SOGBlock;
 import com.github.ohnokogikawaii.terminal.TerminalBlock;
+import com.github.ohnokogikawaii.utility_pole.PoleControllerBlock;
+import com.github.ohnokogikawaii.utility_pole.PoleSegmentBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.neoforged.bus.api.IEventBus;
@@ -115,6 +117,26 @@ public final class ModBlocks {
                     "strain_insulator",
                     StrainInsulatorBlock::new,
                     insulatorProperties()
+            );
+
+    public static final DeferredBlock<PoleControllerBlock>
+            UTILITY_POLE_CONTROLLER =
+            BLOCKS.registerBlock(
+                    "utility_pole_controller",
+                    PoleControllerBlock::new,
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.STONE)
+                            .strength(3.5F, 6.0F)
+            );
+
+    public static final DeferredBlock<PoleSegmentBlock>
+            UTILITY_POLE_SEGMENT =
+            BLOCKS.registerBlock(
+                    "utility_pole_segment",
+                    PoleSegmentBlock::new,
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.STONE)
+                            .strength(3.5F, 6.0F)
             );
 
     private static BlockBehaviour.Properties insulatorProperties() {

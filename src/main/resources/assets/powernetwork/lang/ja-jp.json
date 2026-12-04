@@ -18,5 +18,7 @@
   "block.powernetwork.pas_operating_rope": "PAS操作紐",
   "block.powernetwork.sog": "SOG制御装置",
   "item.powernetwork.sog_linker": "SOG接続器",
-  "item.powernetwork.jumper_wire_editor": "ジャンパ線編集器"
+  "item.powernetwork.jumper_wire_editor": "ジャンパ線編集器",
+  "block.powernetwork.utility_pole_controller": "電柱",
+  "block.powernetwork.utility_pole_segment": "電柱部分"
 }
