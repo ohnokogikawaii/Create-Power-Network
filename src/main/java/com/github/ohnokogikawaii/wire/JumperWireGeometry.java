@@ -33,14 +33,27 @@ public final class JumperWireGeometry {
     }
 
     /**
-     * 登録済みの制御点に加えて、仮の制御点を含めた曲線を生成する。
-     *
-     * additionalControlPoint は保存時と同じワールド座標で受け取る。
+     * 登録済みの制御点に仮の制御点を追加して曲線を生成する。
      */
-
     public static List<Vec3> getPath(
             WireEntity wire,
             Vec3 additionalControlPoint
+    ) {
+        return getPath(wire, additionalControlPoint, -1);
+    }
+
+    /**
+     * 制御点の移動プレビュー用。
+     *
+     * replaceIndexが0以上の場合、その番号の制御点を
+     * additionalControlPointに置き換えて曲線を生成する。
+     *
+     * replaceIndexが-1の場合は末尾に追加する。
+     */
+    public static List<Vec3> getPath(
+            WireEntity wire,
+            Vec3 additionalControlPoint,
+            int replaceIndex
     ) {
         if (wire == null || !wire.isJumperWire()) {
             return List.of();
@@ -49,7 +62,6 @@ public final class JumperWireGeometry {
         Vec3 endpointA = wire.getEndpointAWorldPosition();
         Vec3 endpointB = wire.getEndpointBWorldPosition();
 
-        // それぞれの碍子の向きに合わせて0.1ブロック延長
         Vec3 leadA = endpointA.add(
                 getLeadOffset(wire, true)
         );
@@ -64,11 +76,22 @@ public final class JumperWireGeometry {
         List<Vec3> anchors = new ArrayList<>();
         anchors.add(leadA);
 
-        for (Vec3 point : wire.getJumperControlPoints()) {
+        List<Vec3> controlPoints = wire.getJumperControlPoints();
+
+        for (int i = 0; i < controlPoints.size(); i++) {
+            Vec3 point;
+
+            if (i == replaceIndex && additionalControlPoint != null) {
+                point = additionalControlPoint;
+            } else {
+                point = controlPoints.get(i);
+            }
+
             anchors.add(point.add(0.0, 0.5, 0.0));
         }
 
-        if (additionalControlPoint != null) {
+        // 追加モードの場合だけ末尾に仮の制御点を追加する。
+        if (replaceIndex < 0 && additionalControlPoint != null) {
             anchors.add(additionalControlPoint.add(0.0, 0.5, 0.0));
         }
 

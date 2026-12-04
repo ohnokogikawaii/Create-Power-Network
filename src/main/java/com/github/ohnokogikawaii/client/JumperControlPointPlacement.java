@@ -419,7 +419,8 @@ public final class JumperControlPointPlacement {
              */
             var previewPath = JumperWireGeometry.getPath(
                     targetWire,
-                    storedPreviewPosition
+                    storedPreviewPosition,
+                    editingIndex
             );
 
             /*
