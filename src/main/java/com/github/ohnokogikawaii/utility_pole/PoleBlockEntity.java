@@ -1,11 +1,17 @@
 
 package com.github.ohnokogikawaii.utility_pole;
 
+import com.github.ohnokogikawaii.PowerNetwork;
 import com.github.ohnokogikawaii.registry.ModBlockEntities;
 import com.github.ohnokogikawaii.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -86,10 +92,7 @@ public class PoleBlockEntity extends BlockEntity {
         setChanged();
     }
 
-    /**
-     * 将来のGUIから使用する高さ変更処理。
-     * 現時点ではGUI・通信からは呼び出さない。
-     */
+
     public boolean setAboveGroundHeight(int newHeight) {
         if (level == null || level.isClientSide) {
             return false;
@@ -107,41 +110,57 @@ public class PoleBlockEntity extends BlockEntity {
         }
 
         if (newHeight > oldHeight) {
-            // 延長する範囲をすべて確認する。
+            // 延長範囲をすべて先に確認する。
             for (int i = oldHeight; i < newHeight; i++) {
                 BlockPos target = worldPosition.above(i);
 
-                if (!level.getBlockState(target).canBeReplaced()) {
+                if (!level.isLoaded(target)
+                        || !level.getBlockState(target).canBeReplaced()) {
                     return false;
                 }
             }
 
-            // 問題がなければ延長する。
+            // すべて問題なければ延長する。
             for (int i = oldHeight; i < newHeight; i++) {
-                level.setBlock(
-                        worldPosition.above(i),
+                BlockPos target = worldPosition.above(i);
+
+                if (!level.setBlock(
+                        target,
                         ModBlocks.UTILITY_POLE_SEGMENT.get()
                                 .defaultBlockState(),
                         3
-                );
+                )) {
+                    return false;
+                }
             }
         } else {
-            // 短縮する範囲に取付金具があるか確認する。
-            // 現段階では取付金具ブロックが未実装のため、
-            // 専用の判定処理は腕金実装時に追加する。
-
-            // 先に撤去対象が電柱ブロックであることを確認する。
+            // 短縮範囲をすべて先に検査する。
             for (int i = newHeight; i < oldHeight; i++) {
                 BlockPos target = worldPosition.above(i);
 
+                // 電柱部分以外がある場合は拒否。
                 if (!level.getBlockState(target)
                         .is(ModBlocks.UTILITY_POLE_SEGMENT.get())) {
                     return false;
                 }
+
+                // 周囲の取付金具を検査する。
+                for (Direction direction : Direction.values()) {
+                    BlockPos adjacent = target.relative(direction);
+
+                    if (level.getBlockState(adjacent)
+                            .is(POLE_ATTACHMENTS)) {
+                        return false;
+                    }
+                }
             }
 
+            // 全範囲に問題がなければ撤去する。
             for (int i = newHeight; i < oldHeight; i++) {
-                level.removeBlock(worldPosition.above(i), false);
+                level.removeBlock(
+                        worldPosition.above(i),
+                        false
+                );
             }
         }
 
@@ -157,6 +176,7 @@ public class PoleBlockEntity extends BlockEntity {
 
         return true;
     }
+
 
     /**
      * 制御ブロックを撤去したときに、
@@ -212,4 +232,13 @@ public class PoleBlockEntity extends BlockEntity {
                 Math.min(MAX_ABOVE_GROUND_HEIGHT, aboveGroundHeight)
         );
     }
+
+    private static final TagKey<Block> POLE_ATTACHMENTS =
+            TagKey.create(
+                    Registries.BLOCK,
+                    ResourceLocation.fromNamespaceAndPath(
+                            PowerNetwork.MODID,
+                            "pole_attachments"
+                    )
+            );
 }
