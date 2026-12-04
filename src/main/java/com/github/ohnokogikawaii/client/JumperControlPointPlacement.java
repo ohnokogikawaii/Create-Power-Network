@@ -93,6 +93,7 @@ public final class JumperControlPointPlacement {
         Minecraft minecraft = Minecraft.getInstance();
 
         if (minecraft.player == null
+
                 || level == null
                 || startConnection == null
                 || endConnection == null
@@ -100,6 +101,11 @@ public final class JumperControlPointPlacement {
                 || endPos == null
                 || wireTypeId == null) {
             return;
+        }
+
+        // 終点選択に使用した右クリックのアイテム使用状態を解除する。
+        if (minecraft.player != null) {
+            minecraft.player.stopUsingItem();
         }
 
         // 仮のWireEntity。ワールドには追加しない。
@@ -227,6 +233,11 @@ public final class JumperControlPointPlacement {
      * 配置モードを終了する。
      */
     private static void stop() {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.player != null) {
+            minecraft.player.stopUsingItem();
+        }
         active = false;
         moving = false;
         editingIndex = -1;
@@ -271,9 +282,12 @@ public final class JumperControlPointPlacement {
         Minecraft minecraft = Minecraft.getInstance();
 
         if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-            event.setCanceled(true);
 
             if (event.getAction() == GLFW.GLFW_PRESS) {
+
+                // 右クリック押下だけをキャンセルする。
+                // 解放イベントはMinecraft側へ通す。
+                event.setCanceled(true);
 
                 // 箱を選択した直後の右クリックは無視する。
                 if (ignoreNextRightPress) {
@@ -293,6 +307,8 @@ public final class JumperControlPointPlacement {
             }
 
             if (event.getAction() == GLFW.GLFW_RELEASE) {
+
+                // 解放イベントはキャンセルしない。
                 moving = false;
 
                 if (minecraft.player != null) {
