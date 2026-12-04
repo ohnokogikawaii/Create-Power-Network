@@ -3,6 +3,7 @@ package com.github.ohnokogikawaii.registry;
 import com.github.ohnokogikawaii.PowerNetwork;
 import com.github.ohnokogikawaii.pas.PASControlCableItem;
 import com.github.ohnokogikawaii.pas.SOGLinkerItem;
+import com.github.ohnokogikawaii.utility_pole.PoleMountingBandItem;
 import com.github.ohnokogikawaii.wire.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
@@ -161,6 +162,15 @@ public final class ModItems {
             ITEMS.registerSimpleBlockItem(
                     "utility_pole_controller",
                     ModBlocks.UTILITY_POLE_CONTROLLER
+            );
+
+    public static final DeferredItem<PoleMountingBandItem>
+            POLE_MOUNTING_BAND =
+            ITEMS.register(
+                    "pole_mounting_band",
+                    () -> new PoleMountingBandItem(
+                            new Item.Properties().stacksTo(64)
+                    )
             );
 
     private ModItems() {

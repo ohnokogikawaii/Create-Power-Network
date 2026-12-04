@@ -55,6 +55,7 @@ public class PowerNetwork {
                                 output.accept(ModItems.PAS_CONTROL_CABLE.get());
                                 output.accept(ModItems.JUMPER_WIRE_EDITOR.get());
                                 output.accept(ModItems.UTILITY_POLE_CONTROLLER.get());
+                                output.accept(ModItems.POLE_MOUNTING_BAND.get());
                             })
                             .build()
             );

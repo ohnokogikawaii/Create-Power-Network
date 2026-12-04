@@ -1,4 +1,3 @@
-
 package com.github.ohnokogikawaii.utility_pole;
 
 import com.github.ohnokogikawaii.PowerNetwork;
@@ -14,6 +13,11 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class PoleBlockEntity extends BlockEntity {
 
@@ -22,9 +26,14 @@ public class PoleBlockEntity extends BlockEntity {
     public static final int MAX_ABOVE_GROUND_HEIGHT = 20;
 
     private static final String HEIGHT_TAG = "AboveGroundHeight";
+    private static final String MOUNTING_BANDS_TAG = "MountingBands";
 
     private int aboveGroundHeight =
             INITIAL_ABOVE_GROUND_HEIGHT;
+
+    // 制御ブロックからの相対Y座標
+    private final List<Integer> mountingBandOffsets =
+            new ArrayList<>();
 
     public PoleBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.UTILITY_POLE.get(), pos, state);
@@ -38,19 +47,66 @@ public class PoleBlockEntity extends BlockEntity {
         return FIXED_UNDERGROUND_DEPTH;
     }
 
-    /**
-     * 電柱の初期構造を生成する。
-     *
-     * 制御ブロック自身が地上1段目。
-     * その上に地上2段目・3段目を生成する。
-     * 制御ブロックの下に地中3段を生成する。
-     */
+    public List<Integer> getMountingBandOffsets() {
+        return Collections.unmodifiableList(mountingBandOffsets);
+    }
+
+    public boolean hasMountingBand(int relativeY) {
+        return mountingBandOffsets.contains(relativeY);
+    }
+
+    public boolean addMountingBand(int relativeY) {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+
+        if (relativeY < 0
+                || relativeY >= aboveGroundHeight) {
+            return false;
+        }
+
+        if (mountingBandOffsets.contains(relativeY)) {
+            return false;
+        }
+
+        mountingBandOffsets.add(relativeY);
+        syncBlockEntity();
+
+        return true;
+    }
+
+    public boolean removeMountingBand(int relativeY) {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+
+        if (!mountingBandOffsets.remove(
+                Integer.valueOf(relativeY))) {
+            return false;
+        }
+
+        syncBlockEntity();
+        return true;
+    }
+
+    private void syncBlockEntity() {
+        setChanged();
+
+        if (level != null && !level.isClientSide) {
+            level.sendBlockUpdated(
+                    worldPosition,
+                    getBlockState(),
+                    getBlockState(),
+                    3
+            );
+        }
+    }
+
     public void createInitialStructure() {
         if (level == null || level.isClientSide) {
             return;
         }
 
-        // 生成予定位置をすべて確認してから設置する。
         for (int i = 1; i < aboveGroundHeight; i++) {
             BlockPos target = worldPosition.above(i);
 
@@ -69,7 +125,6 @@ public class PoleBlockEntity extends BlockEntity {
             }
         }
 
-        // 地上部分
         for (int i = 1; i < aboveGroundHeight; i++) {
             level.setBlock(
                     worldPosition.above(i),
@@ -79,7 +134,6 @@ public class PoleBlockEntity extends BlockEntity {
             );
         }
 
-        // 地中部分
         for (int i = 1; i <= FIXED_UNDERGROUND_DEPTH; i++) {
             level.setBlock(
                     worldPosition.below(i),
@@ -91,7 +145,6 @@ public class PoleBlockEntity extends BlockEntity {
 
         setChanged();
     }
-
 
     public boolean setAboveGroundHeight(int newHeight) {
         if (level == null || level.isClientSide) {
@@ -110,7 +163,6 @@ public class PoleBlockEntity extends BlockEntity {
         }
 
         if (newHeight > oldHeight) {
-            // 延長範囲をすべて先に確認する。
             for (int i = oldHeight; i < newHeight; i++) {
                 BlockPos target = worldPosition.above(i);
 
@@ -120,7 +172,6 @@ public class PoleBlockEntity extends BlockEntity {
                 }
             }
 
-            // すべて問題なければ延長する。
             for (int i = oldHeight; i < newHeight; i++) {
                 BlockPos target = worldPosition.above(i);
 
@@ -134,17 +185,19 @@ public class PoleBlockEntity extends BlockEntity {
                 }
             }
         } else {
-            // 短縮範囲をすべて先に検査する。
             for (int i = newHeight; i < oldHeight; i++) {
                 BlockPos target = worldPosition.above(i);
 
-                // 電柱部分以外がある場合は拒否。
                 if (!level.getBlockState(target)
                         .is(ModBlocks.UTILITY_POLE_SEGMENT.get())) {
                     return false;
                 }
 
-                // 周囲の取付金具を検査する。
+                // 取り付け金具がある高さは撤去できない
+                if (mountingBandOffsets.contains(i)) {
+                    return false;
+                }
+
                 for (Direction direction : Direction.values()) {
                     BlockPos adjacent = target.relative(direction);
 
@@ -155,7 +208,6 @@ public class PoleBlockEntity extends BlockEntity {
                 }
             }
 
-            // 全範囲に問題がなければ撤去する。
             for (int i = newHeight; i < oldHeight; i++) {
                 level.removeBlock(
                         worldPosition.above(i),
@@ -165,41 +217,35 @@ public class PoleBlockEntity extends BlockEntity {
         }
 
         aboveGroundHeight = newHeight;
-        setChanged();
-
-        level.sendBlockUpdated(
-                worldPosition,
-                getBlockState(),
-                getBlockState(),
-                3
-        );
+        syncBlockEntity();
 
         return true;
     }
 
-    /**
-     * 電柱の撤去が可能か確認する。
-     * 電柱に取り付け設備がある場合は撤去不可。
-     */
     public boolean canRemoveStructure() {
         if (level == null || level.isClientSide) {
             return false;
         }
 
-        // 地中3段、操作ブロック、地上最大19段を検査
+        // 金具が残っている場合は電柱を撤去できない
+        if (!mountingBandOffsets.isEmpty()) {
+            return false;
+        }
+
         for (int i = -FIXED_UNDERGROUND_DEPTH;
              i < MAX_ABOVE_GROUND_HEIGHT;
              i++) {
 
-            BlockPos polePartPos = worldPosition.offset(0, i, 0);
+            BlockPos polePartPos =
+                    worldPosition.offset(0, i, 0);
 
             if (!level.isLoaded(polePartPos)) {
                 return false;
             }
 
-            // 電柱部分の周囲6方向を検査
             for (Direction direction : Direction.values()) {
-                BlockPos adjacent = polePartPos.relative(direction);
+                BlockPos adjacent =
+                        polePartPos.relative(direction);
 
                 if (!level.isLoaded(adjacent)) {
                     return false;
@@ -214,11 +260,6 @@ public class PoleBlockEntity extends BlockEntity {
         return true;
     }
 
-
-    /**
-     * 制御ブロックを撤去したときに、
-     * この電柱に属する縦方向の電柱部分を撤去する。
-     */
     public void removeStructure() {
         if (level == null || level.isClientSide) {
             return;
@@ -251,6 +292,12 @@ public class PoleBlockEntity extends BlockEntity {
         super.saveAdditional(tag, registries);
 
         tag.putInt(HEIGHT_TAG, aboveGroundHeight);
+
+        int[] offsets = mountingBandOffsets.stream()
+                .mapToInt(Integer::intValue)
+                .toArray();
+
+        tag.putIntArray(MOUNTING_BANDS_TAG, offsets);
     }
 
     @Override
@@ -268,6 +315,30 @@ public class PoleBlockEntity extends BlockEntity {
                 1,
                 Math.min(MAX_ABOVE_GROUND_HEIGHT, aboveGroundHeight)
         );
+
+        mountingBandOffsets.clear();
+
+        if (tag.contains(MOUNTING_BANDS_TAG)) {
+            for (int offset : tag.getIntArray(MOUNTING_BANDS_TAG)) {
+                if (offset >= 0
+                        && offset < aboveGroundHeight
+                        && !mountingBandOffsets.contains(offset)) {
+                    mountingBandOffsets.add(offset);
+                }
+            }
+        }
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(
+            HolderLookup.Provider registries
+    ) {
+        return saveWithoutMetadata(registries);
+    }
+
+    @Override
+    public ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     private static final TagKey<Block> POLE_ATTACHMENTS =

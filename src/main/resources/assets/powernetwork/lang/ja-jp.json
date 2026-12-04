@@ -20,5 +20,6 @@
   "item.powernetwork.sog_linker": "SOG接続器",
   "item.powernetwork.jumper_wire_editor": "ジャンパ線編集器",
   "block.powernetwork.utility_pole_controller": "電柱",
-  "block.powernetwork.utility_pole_segment": "電柱部分"
+  "block.powernetwork.utility_pole_segment": "電柱部分",
+  "item.powernetwork.pole_mounting_band": "電柱取付金具"
 }

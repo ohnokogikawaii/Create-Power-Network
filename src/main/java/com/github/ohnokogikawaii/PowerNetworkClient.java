@@ -1,10 +1,7 @@
 
 package com.github.ohnokogikawaii;
 
-import com.github.ohnokogikawaii.client.InsulatorBlockEntityRenderer;
-import com.github.ohnokogikawaii.client.PASControlCableRenderer;
-import com.github.ohnokogikawaii.client.WireBranchConnectorRenderer;
-import com.github.ohnokogikawaii.client.WireEntityRenderer;
+import com.github.ohnokogikawaii.client.*;
 import com.github.ohnokogikawaii.registry.ModBlockEntities;
 import com.github.ohnokogikawaii.registry.ModEntities;
 import net.minecraft.client.resources.model.ModelResourceLocation;
@@ -62,6 +59,11 @@ public final class PowerNetworkClient {
         event.registerBlockEntityRenderer(
                 ModBlockEntities.INSULATOR.get(),
                 InsulatorBlockEntityRenderer::new
+        );
+
+        event.registerBlockEntityRenderer(
+                ModBlockEntities.UTILITY_POLE.get(),
+                PoleMountingBandRenderer::new
         );
     }
 
