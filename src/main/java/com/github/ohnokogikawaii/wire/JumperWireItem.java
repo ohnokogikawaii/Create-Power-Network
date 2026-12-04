@@ -24,7 +24,7 @@ public class JumperWireItem extends WireItem {
             Vec3 connection
     ) {}
 
-    private record PendingPlacement(
+    public record PendingPlacement(
             BlockPos startPos,
             BlockPos endPos,
             Vec3 startConnection,

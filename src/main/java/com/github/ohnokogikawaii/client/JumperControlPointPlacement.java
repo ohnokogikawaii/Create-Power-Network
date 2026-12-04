@@ -9,6 +9,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -37,6 +39,16 @@ public final class JumperControlPointPlacement {
     private static boolean active = false;
     private static boolean moving = false;
 
+    // 新規ジャンパ線の敷設中かどうか
+    private static boolean creatingNewWire = false;
+
+    // 新規ジャンパ線の両端の碍子
+    private static BlockPos newWireStartPos;
+    private static BlockPos newWireEndPos;
+
+    // 新規ジャンパ線の種類
+    private static ResourceLocation newWireTypeId;
+
     private static Vec3 previousPlayerPosition;
 
     private static long firstClickTime = -1L;
@@ -62,6 +74,68 @@ public final class JumperControlPointPlacement {
     }
 
     private JumperControlPointPlacement() {
+    }
+
+    /**
+     * 新しいジャンパ線の敷設プレビューを開始する。
+     *
+     * まだワールドにはEntityを登録しない。
+     * 2つの碍子の中点に最初の制御点を配置する。
+     */
+    public static void startNewPlacement(
+            Level level,
+            Vec3 startConnection,
+            Vec3 endConnection,
+            BlockPos startPos,
+            BlockPos endPos,
+            ResourceLocation wireTypeId
+    ) {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.player == null
+                || level == null
+                || startConnection == null
+                || endConnection == null
+                || startPos == null
+                || endPos == null
+                || wireTypeId == null) {
+            return;
+        }
+
+        // 仮のWireEntity。ワールドには追加しない。
+        WireEntity previewWire = new WireEntity(
+                level,
+                startConnection,
+                endConnection,
+                startPos,
+                endPos,
+                false,
+                false,
+                wireTypeId
+        );
+
+        previewWire.setJumperWire(true);
+
+        targetWire = previewWire;
+
+        editingIndex = -1;
+        creatingNewWire = true;
+
+        newWireStartPos = startPos.immutable();
+        newWireEndPos = endPos.immutable();
+        newWireTypeId = wireTypeId;
+
+        // 2つの接続位置の中点を初期制御点にする。
+        previewPosition = startConnection
+                .add(endConnection)
+                .scale(0.5);
+
+        active = true;
+        moving = false;
+
+        previousPlayerPosition = minecraft.player.position();
+        firstClickTime = -1L;
+        ignoreNextRightPress = false;
     }
 
     /**
@@ -162,6 +236,11 @@ public final class JumperControlPointPlacement {
         previousPlayerPosition = null;
 
         firstClickTime = -1L;
+        creatingNewWire = false;
+
+        newWireStartPos = null;
+        newWireEndPos = null;
+        newWireTypeId = null;
     }
 
     /**
@@ -312,7 +391,7 @@ public final class JumperControlPointPlacement {
     }
 
     /**
-     * 制御点をサーバーへ確定要求する。
+     * 制御点または新規ジャンパ線を確定する。
      */
     private static void confirmPlacement() {
         if (!active
@@ -324,9 +403,40 @@ public final class JumperControlPointPlacement {
 
         WireEntity wire = targetWire;
 
+        // 新規ジャンパ線の敷設確定
+        if (creatingNewWire) {
+
+            if (newWireStartPos == null
+                    || newWireEndPos == null
+                    || newWireTypeId == null) {
+                stop();
+                return;
+            }
+
+            /*
+             * previewPositionは箱の表示位置。
+             * 保存時の座標に戻すためYを0.5引く。
+             */
+            Vec3 storedPosition = previewPosition.add(
+                    0.0,
+                    -0.5,
+                    0.0
+            );
+
+            JumperControlPointNetwork.requestCreateJumperWire(
+                    newWireStartPos,
+                    newWireEndPos,
+                    newWireTypeId,
+                    storedPosition
+            );
+
+            stop();
+            return;
+        }
+
+        // 既存ジャンパ線の制御点移動
         if (editingIndex >= 0) {
 
-            // 既存の制御点を移動する。
             JumperControlPointNetwork.requestMoveControlPoint(
                     wire.getId(),
                     editingIndex,
@@ -335,7 +445,7 @@ public final class JumperControlPointPlacement {
 
         } else {
 
-            // 新しい制御点を追加する。
+            // 既存ジャンパ線への制御点追加
             if (wire.getJumperControlPoints().size() >= 16) {
                 stop();
                 return;

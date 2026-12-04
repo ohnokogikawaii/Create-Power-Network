@@ -15,6 +15,17 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
+import com.github.ohnokogikawaii.insulator.StrainInsulatorBlock;
+import com.github.ohnokogikawaii.insulator.StrainInsulatorBlockEntity;
+import com.github.ohnokogikawaii.wire.JumperWireItem;
+import com.github.ohnokogikawaii.wire.WireCollisionUtil;
+import com.github.ohnokogikawaii.wire.WireType;
+import com.github.ohnokogikawaii.wire.WireTypeManager;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.entity.BlockEntity;
+
+import java.util.UUID;
 
 @EventBusSubscriber(
         modid = PowerNetwork.MODID,
@@ -57,6 +68,72 @@ public final class JumperControlPointNetwork {
                 AddControlPointPayload::z,
                 AddControlPointPayload::new
         );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * 新規ジャンパ線の設置確定要求。
+     *
+     * 座標は制御点の保存座標（描画位置からYを0.5引いた値）。
+     */
+    public record CreateJumperWirePayload(
+            BlockPos startPos,
+            BlockPos endPos,
+            ResourceLocation wireTypeId,
+            double x,
+            double y,
+            double z
+    ) implements CustomPacketPayload {
+
+        public static final Type<CreateJumperWirePayload> TYPE =
+                new Type<>(
+                        ResourceLocation.fromNamespaceAndPath(
+                                PowerNetwork.MODID,
+                                "create_jumper_wire"
+                        )
+                );
+
+        public static final StreamCodec<
+                RegistryFriendlyByteBuf,
+                CreateJumperWirePayload
+                > STREAM_CODEC = new StreamCodec<>() {
+
+            @Override
+            public CreateJumperWirePayload decode(RegistryFriendlyByteBuf buffer) {
+                BlockPos startPos = BlockPos.STREAM_CODEC.decode(buffer);
+                BlockPos endPos = BlockPos.STREAM_CODEC.decode(buffer);
+                ResourceLocation wireTypeId =
+                        ResourceLocation.STREAM_CODEC.decode(buffer);
+
+                double x = buffer.readDouble();
+                double y = buffer.readDouble();
+                double z = buffer.readDouble();
+
+                return new CreateJumperWirePayload(
+                        startPos, endPos, wireTypeId, x, y, z
+                );
+            }
+
+            @Override
+            public void encode(
+                    RegistryFriendlyByteBuf buffer,
+                    CreateJumperWirePayload payload
+            ) {
+                BlockPos.STREAM_CODEC.encode(buffer, payload.startPos());
+                BlockPos.STREAM_CODEC.encode(buffer, payload.endPos());
+                ResourceLocation.STREAM_CODEC.encode(buffer, payload.wireTypeId());
+
+                buffer.writeDouble(payload.x());
+                buffer.writeDouble(payload.y());
+                buffer.writeDouble(payload.z());
+            }
+        };
+
+
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -165,6 +242,12 @@ public final class JumperControlPointNetwork {
                 MoveControlPointPayload.TYPE,
                 MoveControlPointPayload.STREAM_CODEC,
                 JumperControlPointNetwork::handleMoveControlPoint
+        );
+
+        event.registrar("1").playToServer(
+                CreateJumperWirePayload.TYPE,
+                CreateJumperWirePayload.STREAM_CODEC,
+                JumperControlPointNetwork::handleCreateJumperWire
         );
     }
 
@@ -418,6 +501,274 @@ public final class JumperControlPointNetwork {
                         position.x,
                         position.y,
                         position.z
+                )
+        );
+    }
+
+    /**
+     * 新規ジャンパ線の設置をサーバー側で確定する。
+     */
+    private static void handleCreateJumperWire(
+            CreateJumperWirePayload payload,
+            IPayloadContext context
+    ) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+
+        if (!(player.level()
+                instanceof net.minecraft.server.level.ServerLevel level)) {
+            return;
+        }
+
+        /*
+         * 仮設置情報を取得する。
+         * 一度取得したら直ちに消し、同じ要求の再送を防ぐ。
+         */
+        JumperWireItem.PendingPlacement pending =
+                JumperWireItem.getPendingPlacement(player.getUUID());
+
+        JumperWireItem.clearPendingPlacement(player.getUUID());
+
+        if (pending == null) {
+            return;
+        }
+
+        // クライアントから送られた碍子位置・電線種類が一致するか確認。
+        if (!pending.startPos().equals(payload.startPos())
+                || !pending.endPos().equals(payload.endPos())
+                || !pending.wireTypeId().equals(payload.wireTypeId())) {
+            return;
+        }
+
+        // 座標の不正値を拒否。
+        if (!Double.isFinite(payload.x())
+                || !Double.isFinite(payload.y())
+                || !Double.isFinite(payload.z())) {
+            return;
+        }
+
+        Vec3 storedPosition = new Vec3(
+                payload.x(),
+                payload.y(),
+                payload.z()
+        );
+
+        Vec3 displayPosition = storedPosition.add(0.0, 0.5, 0.0);
+
+        BlockPos controlBlockPos = BlockPos.containing(displayPosition);
+
+        if (!level.isInWorldBounds(controlBlockPos)
+                || !level.getWorldBorder().isWithinBounds(controlBlockPos)) {
+            return;
+        }
+
+        // 両方の碍子が現在も存在することを確認。
+        if (!level.hasChunkAt(pending.startPos())
+                || !level.hasChunkAt(pending.endPos())) {
+            return;
+        }
+
+        if (!(level.getBlockState(pending.startPos()).getBlock()
+                instanceof StrainInsulatorBlock)
+                || !(level.getBlockState(pending.endPos()).getBlock()
+                instanceof StrainInsulatorBlock)) {
+            return;
+        }
+
+        BlockEntity startBlockEntity =
+                level.getBlockEntity(pending.startPos());
+
+        BlockEntity endBlockEntity =
+                level.getBlockEntity(pending.endPos());
+
+        if (!(startBlockEntity instanceof StrainInsulatorBlockEntity startEntity)
+                || !(endBlockEntity instanceof StrainInsulatorBlockEntity endEntity)) {
+            return;
+        }
+
+        // 両方の碍子に接続余裕があることを確認。
+        if (!startEntity.canAddJumperWire()
+                || !endEntity.canAddJumperWire()) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "碍子のジャンパ線接続数が上限に達しています。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+        // プレイヤーから極端に離れた位置への設置を拒否。
+        if (player.position().distanceToSqr(displayPosition) > 64.0
+                || player.position().distanceToSqr(
+                pending.startConnection()) > 64.0
+                || player.position().distanceToSqr(
+                pending.endConnection()) > 64.0) {
+            return;
+        }
+
+        // 電線種類を取得。
+        WireType wireType;
+
+        try {
+            wireType = WireTypeManager.get(pending.wireTypeId());
+        } catch (RuntimeException exception) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "電線の種類を読み込めませんでした。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+        if (wireType == null) {
+            return;
+        }
+
+        // 両端間の長さを再確認。
+        double distance =
+                pending.startConnection().distanceTo(
+                        pending.endConnection()
+                );
+
+        if (distance < wireType.getMinimumLength()
+                || distance > wireType.getMaximumLength()) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "ジャンパ線の長さが設定範囲外です。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+        // 同じ碍子間に既存のジャンパ線がないか確認。
+        for (UUID wireId : startEntity.getJumperWireIds()) {
+
+            if (!endEntity.getJumperWireIds().contains(wireId)) {
+                continue;
+            }
+
+            if (level.getEntity(wireId) instanceof WireEntity existing
+                    && existing.isAlive()
+                    && existing.isJumperWire()) {
+
+                player.displayClientMessage(
+                        Component.literal(
+                                "この耐張碍子間には既にジャンパ線があります。"
+                        ).withStyle(ChatFormatting.RED),
+                        true
+                );
+                return;
+            }
+        }
+
+        // 新しいジャンパ線を生成する。
+        WireEntity wire = new WireEntity(
+                level,
+                pending.startConnection(),
+                pending.endConnection(),
+                pending.startPos(),
+                pending.endPos(),
+                false,
+                false,
+                pending.wireTypeId()
+        );
+
+        wire.setJumperWire(true);
+
+        // 編集した中間制御点を登録。
+        if (!wire.addJumperControlPoint(storedPosition)) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "ジャンパ線の制御点を登録できませんでした。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+        /*
+         * 設置前に経路全体の衝突を確認する。
+         * 障害物があればエンティティを生成しない。
+         */
+        if (!WireCollisionUtil.canPlaceWire(level, wire)) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "ジャンパ線の経路に障害物があります。経路を変更してください。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+        // ワールドへ追加。
+        if (!level.addFreshEntity(wire)) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "ジャンパ線を設置できませんでした。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+        // 始点の碍子へ登録。
+        if (!startEntity.addJumperWire(wire.getUUID())) {
+            wire.discard();
+
+            player.displayClientMessage(
+                    Component.literal(
+                            "始点の碍子にジャンパ線を登録できませんでした。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+        // 終点の碍子へ登録。
+        if (!endEntity.addJumperWire(wire.getUUID())) {
+            startEntity.removeJumperWire(wire.getUUID());
+            wire.discard();
+
+            player.displayClientMessage(
+                    Component.literal(
+                            "終点の碍子にジャンパ線を登録できませんでした。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+            return;
+        }
+
+        player.displayClientMessage(
+                Component.literal(
+                        "ジャンパ線を設置しました。"
+                ).withStyle(ChatFormatting.GREEN),
+                true
+        );
+    }
+
+    /**
+     * クライアントから新規ジャンパ線の設置を要求する。
+     *
+     * storedPositionはYを0.5引いた保存座標。
+     */
+    public static void requestCreateJumperWire(
+            BlockPos startPos,
+            BlockPos endPos,
+            ResourceLocation wireTypeId,
+            Vec3 storedPosition
+    ) {
+        PacketDistributor.sendToServer(
+                new CreateJumperWirePayload(
+                        startPos,
+                        endPos,
+                        wireTypeId,
+                        storedPosition.x,
+                        storedPosition.y,
+                        storedPosition.z
                 )
         );
     }
