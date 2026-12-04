@@ -1,6 +1,10 @@
 
 package com.github.ohnokogikawaii.wire;
 
+import com.github.ohnokogikawaii.insulator.StrainInsulatorBlock;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -33,6 +37,7 @@ public final class JumperWireGeometry {
      *
      * additionalControlPoint は保存時と同じワールド座標で受け取る。
      */
+
     public static List<Vec3> getPath(
             WireEntity wire,
             Vec3 additionalControlPoint
@@ -41,27 +46,33 @@ public final class JumperWireGeometry {
             return List.of();
         }
 
-        List<Vec3> anchors = new ArrayList<>();
+        Vec3 endpointA = wire.getEndpointAWorldPosition();
+        Vec3 endpointB = wire.getEndpointBWorldPosition();
 
-        anchors.add(wire.getEndpointAWorldPosition());
+        // それぞれの碍子の向きに合わせて0.1ブロック延長
+        Vec3 leadA = endpointA.add(
+                getLeadOffset(wire, true)
+        );
+
+        Vec3 leadB = endpointB.add(
+                getLeadOffset(wire, false)
+        );
+
+        List<Vec3> result = new ArrayList<>();
+        appendStraightSegment(result, endpointA, leadA);
+
+        List<Vec3> anchors = new ArrayList<>();
+        anchors.add(leadA);
 
         for (Vec3 point : wire.getJumperControlPoints()) {
             anchors.add(point.add(0.0, 0.5, 0.0));
         }
 
         if (additionalControlPoint != null) {
-            anchors.add(
-                    additionalControlPoint.add(0.0, 0.5, 0.0)
-            );
+            anchors.add(additionalControlPoint.add(0.0, 0.5, 0.0));
         }
 
-        anchors.add(wire.getEndpointBWorldPosition());
-
-        if (anchors.size() < 2) {
-            return List.copyOf(anchors);
-        }
-
-        List<Vec3> result = new ArrayList<>();
+        anchors.add(leadB);
 
         for (int i = 0; i < anchors.size() - 1; i++) {
             Vec3 p0 = anchors.get(Math.max(0, i - 1));
@@ -83,21 +94,72 @@ public final class JumperWireGeometry {
                     )
             );
 
-            for (int j = 0; j <= samples; j++) {
-                if (i > 0 && j == 0) {
-                    continue;
-                }
-
+            for (int j = 1; j <= samples; j++) {
                 double t = (double) j / samples;
-
-                result.add(
-                        catmullRom(p0, p1, p2, p3, t)
-                );
+                result.add(catmullRom(p0, p1, p2, p3, t));
             }
         }
 
+        appendStraightSegment(result, leadB, endpointB);
+
         return List.copyOf(result);
     }
+
+    private static Vec3 getLeadOffset(
+            WireEntity wire,
+            boolean endpointA
+    ) {
+        BlockPos pos = endpointA
+                ? wire.getEndpointA()
+                : wire.getEndpointB();
+
+        BlockState state = wire.level().getBlockState(pos);
+
+        if (!(state.getBlock() instanceof StrainInsulatorBlock)
+                || !state.hasProperty(StrainInsulatorBlock.FACING)) {
+            return new Vec3(0.0, 0.0, 0.1);
+        }
+
+        Direction facing = state.getValue(
+                StrainInsulatorBlock.FACING
+        );
+
+        return switch (facing) {
+            case NORTH -> new Vec3(0.0, 0.0, 0.1);
+            case SOUTH -> new Vec3(0.0, 0.0, -0.1);
+            case EAST -> new Vec3(-0.1, 0.0, 0.0);
+            case WEST -> new Vec3(0.1, 0.0, 0.0);
+            default -> new Vec3(0.0, 0.0, 0.1);
+        };
+    }
+
+    private static void appendStraightSegment(
+            List<Vec3> result,
+            Vec3 start,
+            Vec3 end
+    ) {
+        int samples = Math.max(
+                2,
+                (int) Math.ceil(
+                        start.distanceTo(end) * SAMPLES_PER_BLOCK
+                )
+        );
+
+        if (result.isEmpty()) {
+            result.add(start);
+        }
+
+        for (int i = 1; i <= samples; i++) {
+            double t = (double) i / samples;
+
+            result.add(
+                    start.add(
+                            end.subtract(start).scale(t)
+                    )
+            );
+        }
+    }
+
 
     /**
      * Catmull-Romスプライン上の座標を計算する。
