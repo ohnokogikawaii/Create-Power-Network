@@ -41,6 +41,32 @@ public final class WireCollisionUtil {
         );
     }
 
+    /**
+     * ジャンパ線の仮経路が障害物と衝突しないか確認する。
+     *
+     * 制御点の追加・移動・並べ替え前の検証に使用する。
+     */
+    public static boolean canPlaceJumperPath(
+            Level level,
+            WireEntity wire,
+            List<Vec3> path
+    ) {
+        if (level == null
+                || wire == null
+                || !wire.isJumperWire()
+                || path == null
+                || path.size() < 2) {
+            return false;
+        }
+
+        return canPlacePath(
+                level,
+                path,
+                getWireRadius(wire),
+                getIgnoredPositions(wire)
+        );
+    }
+
     public static boolean canPlacePath(
             Level level,
             List<Vec3> path,
