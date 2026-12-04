@@ -162,11 +162,13 @@ public class PoleHeightScreen extends Screen {
             int mouseY,
             float partialTick
     ) {
-        renderBackground(
-                guiGraphics,
-                mouseX,
-                mouseY,
-                partialTick
+        // ワールドを残したまま暗くする（ぼかしは使用しない）
+        guiGraphics.fill(
+                0,
+                0,
+                this.width,
+                this.height,
+                0x80000000
         );
 
         int centerX = this.width / 2;
