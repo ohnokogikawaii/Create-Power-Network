@@ -1573,6 +1573,36 @@ public class WireItem extends Item {
             wire.setTerminalB(true);
         }
 
+        // 中間支持点を先に電線へ登録する。
+        // 衝突判定で実際の経路に反映させるため。
+        for (InsulatorSelection support : route.supports) {
+            if (!wire.addSupportPoint(
+                    support.pos(),
+                    support.position()
+            )) {
+                player.displayClientMessage(
+                        Component.literal(
+                                "電線の中間支持点を登録できませんでした。"
+                        ).withStyle(ChatFormatting.RED),
+                        true
+                );
+
+                return InteractionResult.SUCCESS;
+            }
+        }
+
+        // 電線の実際の経路とブロックの衝突を確認する。
+        if (!WireCollisionUtil.canPlaceWire(level, wire)) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "電線の経路上に障害物があるため、敷設できません。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+
+            return InteractionResult.SUCCESS;
+        }
+
         if (!level.addFreshEntity(wire)) {
             player.displayClientMessage(
                     Component.literal("電線の生成に失敗しました。")
@@ -1628,7 +1658,9 @@ public class WireItem extends Item {
             }
         }
 
-// 中間碍子を支持点として登録
+        // 中間碍子を支持点として登録
+        // 電線側の支持点は生成前に登録済みなので、
+        // ここでは碍子側へのUUID登録だけを行う。
         if (!supportFailed) {
             for (InsulatorSelection support : route.supports) {
                 if (!(level.getBlockEntity(support.pos())
@@ -1637,16 +1669,7 @@ public class WireItem extends Item {
                     break;
                 }
 
-                if (!wire.addSupportPoint(
-                        support.pos(),
-                        support.position()
-                )) {
-                    supportFailed = true;
-                    break;
-                }
-
                 if (!be.addSupportedWire(wire.getUUID())) {
-                    wire.removeSupportPoint(support.pos());
                     supportFailed = true;
                     break;
                 }
