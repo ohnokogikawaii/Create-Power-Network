@@ -178,7 +178,7 @@ public class PoleHeightScreen extends Screen {
                 centerY - 75,
                 centerX + 125,
                 centerY + 125,
-                0xEE202020
+                0xFF202020
         );
 
         guiGraphics.drawCenteredString(
