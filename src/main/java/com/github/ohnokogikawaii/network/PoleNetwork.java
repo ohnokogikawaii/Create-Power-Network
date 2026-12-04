@@ -128,13 +128,6 @@ public final class PoleNetwork {
     ) {
         var registrar = event.registrar("1");
 
-        registrar.playToClient(
-                OpenPoleScreenPayload.TYPE,
-                OpenPoleScreenPayload.STREAM_CODEC,
-                (payload, context) -> {
-                    // クライアント側の処理はPoleClientNetworkで登録
-                }
-        );
 
         registrar.playToServer(
                 SetPoleHeightPayload.TYPE,
