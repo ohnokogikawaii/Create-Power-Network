@@ -65,7 +65,12 @@ public class PowerNetwork {
         ModBlockEntities.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 
-        // ブロック設置時の電線衝突判定
+        // ブロック設置前の電線衝突判定
+        NeoForge.EVENT_BUS.addListener(
+                WireCollisionEvents::onUseItemOnBlock
+        );
+
+        // プレイヤー以外によるブロック設置の衝突判定
         NeoForge.EVENT_BUS.addListener(
                 WireCollisionEvents::onBlockPlace
         );
