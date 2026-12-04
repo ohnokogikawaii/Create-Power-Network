@@ -136,7 +136,7 @@ public final class ModBlocks {
                     PoleSegmentBlock::new,
                     BlockBehaviour.Properties.of()
                             .mapColor(MapColor.STONE)
-                            .strength(3.5F, 6.0F)
+                            .strength(-1.0F, 3600000.0F)
             );
 
     private static BlockBehaviour.Properties insulatorProperties() {
