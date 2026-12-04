@@ -5,6 +5,7 @@ import com.github.ohnokogikawaii.registry.ModBlockEntities;
 import com.github.ohnokogikawaii.registry.ModBlocks;
 import com.github.ohnokogikawaii.registry.ModEntities;
 import com.github.ohnokogikawaii.registry.ModItems;
+import com.github.ohnokogikawaii.wire.WireCollisionEvents;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -13,6 +14,7 @@ import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.slf4j.Logger;
@@ -62,5 +64,10 @@ public class PowerNetwork {
         ModEntities.register(modEventBus);
         ModBlockEntities.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
+
+        // ブロック設置時の電線衝突判定
+        NeoForge.EVENT_BUS.addListener(
+                WireCollisionEvents::onBlockPlace
+        );
     }
 }
