@@ -218,6 +218,18 @@ public class JumperWireItem extends WireItem {
 
         wire.setJumperWire(true);
 
+        // ジャンパ線の経路とブロックの衝突を確認
+        if (!WireCollisionUtil.canPlaceWire(level, wire)) {
+            player.displayClientMessage(
+                    Component.literal(
+                            "ジャンパ線の経路上に障害物があるため、敷設できません。"
+                    ).withStyle(ChatFormatting.RED),
+                    true
+            );
+
+            return InteractionResult.SUCCESS;
+        }
+
         if (!level.addFreshEntity(wire)) {
             player.displayClientMessage(
                     Component.literal(
