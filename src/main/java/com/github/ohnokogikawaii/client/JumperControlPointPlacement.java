@@ -104,9 +104,7 @@ public final class JumperControlPointPlacement {
         }
 
         // 終点選択に使用した右クリックのアイテム使用状態を解除する。
-        if (minecraft.player != null) {
-            minecraft.player.stopUsingItem();
-        }
+        minecraft.player.stopUsingItem();
 
         // 仮のWireEntity。ワールドには追加しない。
         WireEntity previewWire = new WireEntity(
