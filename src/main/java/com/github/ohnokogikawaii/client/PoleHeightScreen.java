@@ -156,13 +156,13 @@ public class PoleHeightScreen extends Screen {
     }
 
     @Override
-    public void render(
+    public void renderBackground(
             GuiGraphics guiGraphics,
             int mouseX,
             int mouseY,
             float partialTick
     ) {
-        // ワールドを残したまま暗くする（ぼかしは使用しない）
+        // ワールドを暗くする。ぼかしは使用しない
         guiGraphics.fill(
                 0,
                 0,
@@ -174,7 +174,7 @@ public class PoleHeightScreen extends Screen {
         int centerX = this.width / 2;
         int centerY = this.height / 2;
 
-        // GUI本体の背景を描画して、背後のぼかしと区別する
+        // GUI本体の背景
         guiGraphics.fill(
                 centerX - 125,
                 centerY - 75,
@@ -182,7 +182,27 @@ public class PoleHeightScreen extends Screen {
                 centerY + 125,
                 0xFF202020
         );
+    }
 
+    @Override
+    public void render(
+            GuiGraphics guiGraphics,
+            int mouseX,
+            int mouseY,
+            float partialTick
+    ) {
+        // 背景とボタンを先に描画
+        super.render(
+                guiGraphics,
+                mouseX,
+                mouseY,
+                partialTick
+        );
+
+        int centerX = this.width / 2;
+        int centerY = this.height / 2;
+
+        // GUIの文字を最後に描画
         guiGraphics.drawCenteredString(
                 font,
                 "電柱設定",
@@ -228,13 +248,6 @@ public class PoleHeightScreen extends Screen {
                     messageColor
             );
         }
-
-        super.render(
-                guiGraphics,
-                mouseX,
-                mouseY,
-                partialTick
-        );
     }
 
     @Override
