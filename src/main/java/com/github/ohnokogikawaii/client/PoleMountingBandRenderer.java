@@ -74,7 +74,7 @@ public class PoleMountingBandRenderer
                         blockRenderer,
                         poseStack,
                         bufferSource,
-                        packedLight,
+                        bandLight,
                         packedOverlay,
                         0.0, 0.0, -BAND_THICKNESS,
                         1.0, BAND_HEIGHT, BAND_THICKNESS
@@ -85,7 +85,7 @@ public class PoleMountingBandRenderer
                         blockRenderer,
                         poseStack,
                         bufferSource,
-                        packedLight,
+                        bandLight,
                         packedOverlay,
                         1.0, 0.0, 0.0,
                         BAND_THICKNESS, BAND_HEIGHT, 1.0
@@ -96,7 +96,7 @@ public class PoleMountingBandRenderer
                         blockRenderer,
                         poseStack,
                         bufferSource,
-                        packedLight,
+                        bandLight,
                         packedOverlay,
                         0.0, 0.0, 1.0,
                         1.0, BAND_HEIGHT, BAND_THICKNESS
@@ -107,7 +107,7 @@ public class PoleMountingBandRenderer
                         blockRenderer,
                         poseStack,
                         bufferSource,
-                        packedLight,
+                        bandLight,
                         packedOverlay,
                         -BAND_THICKNESS, 0.0, 0.0,
                         BAND_THICKNESS, BAND_HEIGHT, 1.0
@@ -166,7 +166,7 @@ public class PoleMountingBandRenderer
                         IRON_STATE,
                         poseStack,
                         bufferSource,
-                        packedLight,
+                        armLight,
                         packedOverlay
                 );
 
