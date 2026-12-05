@@ -18,6 +18,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.slf4j.Logger;
+import com.github.ohnokogikawaii.utility_pole.PoleCollisionEvents;
 
 @Mod(PowerNetwork.MODID)
 public class PowerNetwork {
@@ -76,6 +77,15 @@ public class PowerNetwork {
         // プレイヤー以外によるブロック設置の衝突判定
         NeoForge.EVENT_BUS.addListener(
                 WireCollisionEvents::onBlockPlace
+        );
+
+        // 腕金・取付金具のブロック設置衝突判定
+        NeoForge.EVENT_BUS.addListener(
+                PoleCollisionEvents::onUseItemOnBlock
+        );
+
+        NeoForge.EVENT_BUS.addListener(
+                PoleCollisionEvents::onBlockPlace
         );
     }
 }

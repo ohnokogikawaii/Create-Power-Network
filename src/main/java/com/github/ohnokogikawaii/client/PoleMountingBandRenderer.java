@@ -4,6 +4,7 @@ package com.github.ohnokogikawaii.client;
 import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
@@ -74,7 +75,7 @@ public class PoleMountingBandRenderer
                         blockRenderer,
                         poseStack,
                         bufferSource,
-                        bandLight,
+                        LightTexture.FULL_BRIGHT,
                         packedOverlay,
                         0.0, 0.0, -BAND_THICKNESS,
                         1.0, BAND_HEIGHT, BAND_THICKNESS
@@ -85,7 +86,7 @@ public class PoleMountingBandRenderer
                         blockRenderer,
                         poseStack,
                         bufferSource,
-                        bandLight,
+                        LightTexture.FULL_BRIGHT,
                         packedOverlay,
                         1.0, 0.0, 0.0,
                         BAND_THICKNESS, BAND_HEIGHT, 1.0
@@ -96,7 +97,7 @@ public class PoleMountingBandRenderer
                         blockRenderer,
                         poseStack,
                         bufferSource,
-                        bandLight,
+                        LightTexture.FULL_BRIGHT,
                         packedOverlay,
                         0.0, 0.0, 1.0,
                         1.0, BAND_HEIGHT, BAND_THICKNESS
@@ -107,7 +108,7 @@ public class PoleMountingBandRenderer
                         blockRenderer,
                         poseStack,
                         bufferSource,
-                        bandLight,
+                        LightTexture.FULL_BRIGHT,
                         packedOverlay,
                         -BAND_THICKNESS, 0.0, 0.0,
                         BAND_THICKNESS, BAND_HEIGHT, 1.0
@@ -166,7 +167,7 @@ public class PoleMountingBandRenderer
                         IRON_STATE,
                         poseStack,
                         bufferSource,
-                        armLight,
+                        LightTexture.FULL_BRIGHT,
                         packedOverlay
                 );
 
