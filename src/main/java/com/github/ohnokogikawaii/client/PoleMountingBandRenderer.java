@@ -32,6 +32,8 @@ public class PoleMountingBandRenderer
     // 腕金表面から溝底までの深さ
     private static final float GROOVE_DEPTH = 0.1F;
 
+    private static final float CROSSARM_BASE_OFFSET = 0.09F;
+
     public PoleMountingBandRenderer(
             BlockEntityRendererProvider.Context context
     ) {
@@ -150,7 +152,7 @@ public class PoleMountingBandRenderer
                 poseStack.translate(
                         crossarm.slideOffset(),
                         0.0,
-                        -0.5
+                        -0.5 - CROSSARM_BASE_OFFSET
                 );
 
                 // 腕金の位置と寸法
