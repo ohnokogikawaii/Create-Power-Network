@@ -4,7 +4,6 @@ package com.github.ohnokogikawaii.client;
 import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
@@ -27,15 +26,11 @@ public class PoleMountingBandRenderer
     private static final BlockState IRON_STATE =
             Blocks.IRON_BLOCK.defaultBlockState();
 
-    // 腕金の溝部分
-    private static final BlockState GROOVE_STATE =
-            Blocks.GRAY_CONCRETE.defaultBlockState();
-
-    // 溝の幅（腕金断面に対する割合）
+    // 腕金の溝の幅
     private static final float GROOVE_WIDTH = 0.22F;
 
-    // 溝の深さを表現する厚み
-    private static final float GROOVE_DEPTH = 0.05F;
+    // 腕金表面から溝底までの深さ
+    private static final float GROOVE_DEPTH = 0.1F;
 
     public PoleMountingBandRenderer(
             BlockEntityRendererProvider.Context context
@@ -158,7 +153,7 @@ public class PoleMountingBandRenderer
                         -0.5
                 );
 
-                // 腕金本体の位置と寸法
+                // 腕金の位置と寸法
                 poseStack.translate(
                         -1.5,
                         -0.06,
@@ -171,17 +166,8 @@ public class PoleMountingBandRenderer
                         0.12F
                 );
 
-                // 腕金本体
-                blockRenderer.renderSingleBlock(
-                        IRON_STATE,
-                        poseStack,
-                        bufferSource,
-                        LightTexture.FULL_BRIGHT,
-                        packedOverlay
-                );
-
-                // 4面の連続溝
-                renderCrossarmGrooves(
+                // 実際の溝形状を持つ腕金を描画
+                renderGroovedCrossarm(
                         blockRenderer,
                         poseStack,
                         bufferSource,
@@ -195,84 +181,165 @@ public class PoleMountingBandRenderer
     }
 
     // =====================================================
-    // 腕金の4面に溝を描画
+    // 溝付き腕金
     // =====================================================
 
-    private void renderCrossarmGrooves(
+    private void renderGroovedCrossarm(
             BlockRenderDispatcher renderer,
             PoseStack poseStack,
             MultiBufferSource bufferSource,
             int packedOverlay
     ) {
-        float width = GROOVE_WIDTH;
-        float depth = GROOVE_DEPTH;
+        float grooveStart = (1.0F - GROOVE_WIDTH) / 2.0F;
+        float grooveEnd = grooveStart + GROOVE_WIDTH;
 
-        float center = (1.0F - width) / 2.0F;
+        float grooveBottom = GROOVE_DEPTH;
+        float grooveTop = 1.0F - GROOVE_DEPTH;
 
-        // 上面
-        renderGroove(
+        // -------------------------------------------------
+        // 中央の鉄部分
+        // 溝の底面になる
+        // -------------------------------------------------
+
+        renderIronPart(
                 renderer,
                 poseStack,
                 bufferSource,
                 packedOverlay,
                 0.0F,
-                1.0F - depth,
-                center,
+                grooveBottom,
+                grooveBottom,
                 1.0F,
-                depth,
-                width
+                grooveTop - grooveBottom,
+                grooveTop - grooveBottom
         );
 
-        // 下面
-        renderGroove(
+        // -------------------------------------------------
+        // 上面の両側
+        // -------------------------------------------------
+
+        renderIronPart(
                 renderer,
                 poseStack,
                 bufferSource,
                 packedOverlay,
                 0.0F,
+                grooveTop,
                 0.0F,
-                center,
                 1.0F,
-                depth,
-                width
+                GROOVE_DEPTH,
+                grooveStart
         );
 
-        // 右側面
-        renderGroove(
+        renderIronPart(
                 renderer,
                 poseStack,
                 bufferSource,
                 packedOverlay,
                 0.0F,
-                center,
-                1.0F - depth,
+                grooveTop,
+                grooveEnd,
                 1.0F,
-                width,
-                depth
+                GROOVE_DEPTH,
+                1.0F - grooveEnd
         );
 
-        // 左側面
-        renderGroove(
+        // -------------------------------------------------
+        // 下面の両側
+        // -------------------------------------------------
+
+        renderIronPart(
                 renderer,
                 poseStack,
                 bufferSource,
                 packedOverlay,
                 0.0F,
-                center,
+                0.0F,
                 0.0F,
                 1.0F,
-                width,
-                depth
+                GROOVE_DEPTH,
+                grooveStart
+        );
+
+        renderIronPart(
+                renderer,
+                poseStack,
+                bufferSource,
+                packedOverlay,
+                0.0F,
+                0.0F,
+                grooveEnd,
+                1.0F,
+                GROOVE_DEPTH,
+                1.0F - grooveEnd
+        );
+
+        // -------------------------------------------------
+        // 右側面の両側
+        // -------------------------------------------------
+
+        renderIronPart(
+                renderer,
+                poseStack,
+                bufferSource,
+                packedOverlay,
+                0.0F,
+                grooveBottom,
+                grooveTop,
+                1.0F,
+                grooveStart - grooveBottom,
+                GROOVE_DEPTH
+        );
+
+        renderIronPart(
+                renderer,
+                poseStack,
+                bufferSource,
+                packedOverlay,
+                0.0F,
+                grooveEnd,
+                grooveTop,
+                1.0F,
+                grooveTop - grooveEnd,
+                GROOVE_DEPTH
+        );
+
+        // -------------------------------------------------
+        // 左側面の両側
+        // -------------------------------------------------
+
+        renderIronPart(
+                renderer,
+                poseStack,
+                bufferSource,
+                packedOverlay,
+                0.0F,
+                grooveBottom,
+                0.0F,
+                1.0F,
+                grooveStart - grooveBottom,
+                GROOVE_DEPTH
+        );
+
+        renderIronPart(
+                renderer,
+                poseStack,
+                bufferSource,
+                packedOverlay,
+                0.0F,
+                grooveEnd,
+                0.0F,
+                1.0F,
+                grooveTop - grooveEnd,
+                GROOVE_DEPTH
         );
     }
 
-    /**
-     * 腕金表面に細長い溝を描画する。
-     *
-     * 腕金本体のPoseStack変換を引き継ぐため、
-     * 腕金の回転・移動に追従する。
-     */
-    private void renderGroove(
+    // =====================================================
+    // 腕金の鉄製パーツ描画
+    // =====================================================
+
+    private void renderIronPart(
             BlockRenderDispatcher renderer,
             PoseStack poseStack,
             MultiBufferSource bufferSource,
@@ -284,6 +351,12 @@ public class PoleMountingBandRenderer
             float scaleY,
             float scaleZ
     ) {
+        if (scaleX <= 0.0F
+                || scaleY <= 0.0F
+                || scaleZ <= 0.0F) {
+            return;
+        }
+
         poseStack.pushPose();
 
         try {
@@ -296,7 +369,7 @@ public class PoleMountingBandRenderer
             );
 
             renderer.renderSingleBlock(
-                    GROOVE_STATE,
+                    IRON_STATE,
                     poseStack,
                     bufferSource,
                     LightTexture.FULL_BRIGHT,
