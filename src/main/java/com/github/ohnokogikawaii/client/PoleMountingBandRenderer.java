@@ -119,6 +119,56 @@ public class PoleMountingBandRenderer
                 poseStack.popPose();
             }
         }
+
+        for (PoleBlockEntity.PoleCrossarm crossarm
+                : blockEntity.getCrossarms()) {
+
+            poseStack.pushPose();
+
+            try {
+                poseStack.translate(
+                        0.5,
+                        crossarm.relativeY() + 0.5,
+                        0.5
+                );
+
+                // 取り付け位置を電柱の周囲で移動
+                poseStack.mulPose(
+                        com.mojang.math.Axis.YP.rotationDegrees(
+                                crossarm.mountAngle()
+                        )
+                );
+
+                poseStack.translate(0.0, 0.0, -0.5);
+
+                // 腕金の向きを回転
+                poseStack.mulPose(
+                        com.mojang.math.Axis.YP.rotationDegrees(
+                                crossarm.rotationAngle()
+                        )
+                );
+
+                // 長さ3ブロック、断面0.12ブロック
+                poseStack.translate(-1.5, -0.06, -0.06);
+
+                poseStack.scale(
+                        3.0F,
+                        0.12F,
+                        0.12F
+                );
+
+                blockRenderer.renderSingleBlock(
+                        IRON_STATE,
+                        poseStack,
+                        bufferSource,
+                        packedLight,
+                        packedOverlay
+                );
+
+            } finally {
+                poseStack.popPose();
+            }
+        }
     }
 
     private void renderStrip(
@@ -163,10 +213,10 @@ public class PoleMountingBandRenderer
 
         return new AABB(pos)
                 .expandTowards(
-                        0.0,
+                        2.0,
                         PoleBlockEntity.MAX_ABOVE_GROUND_HEIGHT,
-                        0.0
+                        2.0
                 )
-                .inflate(0.1);
+                .inflate(0.2);
     }
 }

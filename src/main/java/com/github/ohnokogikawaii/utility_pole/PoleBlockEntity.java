@@ -1,3 +1,4 @@
+
 package com.github.ohnokogikawaii.utility_pole;
 
 import com.github.ohnokogikawaii.PowerNetwork;
@@ -27,6 +28,7 @@ public class PoleBlockEntity extends BlockEntity {
 
     private static final String HEIGHT_TAG = "AboveGroundHeight";
     private static final String MOUNTING_BANDS_TAG = "MountingBands";
+    private static final String CROSSARMS_TAG = "Crossarms";
 
     private int aboveGroundHeight =
             INITIAL_ABOVE_GROUND_HEIGHT;
@@ -34,6 +36,29 @@ public class PoleBlockEntity extends BlockEntity {
     // 制御ブロックからの相対Y座標
     private final List<Integer> mountingBandOffsets =
             new ArrayList<>();
+
+    // 腕金の設置情報
+    private final List<PoleCrossarm> crossarms =
+            new ArrayList<>();
+
+    /**
+     * 腕金の設置情報。
+     *
+     * relativeY:
+     * 電柱制御ブロックからの相対高さ
+     *
+     * mountAngle:
+     * 電柱の周囲における取り付け位置
+     *
+     * rotationAngle:
+     * 腕金自体の水平回転角度
+     */
+    public record PoleCrossarm(
+            int relativeY,
+            float mountAngle,
+            float rotationAngle
+    ) {
+    }
 
     public PoleBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.UTILITY_POLE.get(), pos, state);
@@ -46,6 +71,10 @@ public class PoleBlockEntity extends BlockEntity {
     public int getUndergroundDepth() {
         return FIXED_UNDERGROUND_DEPTH;
     }
+
+    // =====================================================
+    // 取付金具
+    // =====================================================
 
     public List<Integer> getMountingBandOffsets() {
         return Collections.unmodifiableList(mountingBandOffsets);
@@ -80,6 +109,13 @@ public class PoleBlockEntity extends BlockEntity {
             return false;
         }
 
+        // 腕金が取り付けられている金具は撤去できない
+        for (PoleCrossarm crossarm : crossarms) {
+            if (crossarm.relativeY() == relativeY) {
+                return false;
+            }
+        }
+
         if (!mountingBandOffsets.remove(
                 Integer.valueOf(relativeY))) {
             return false;
@@ -88,6 +124,88 @@ public class PoleBlockEntity extends BlockEntity {
         syncBlockEntity();
         return true;
     }
+
+    // =====================================================
+    // 腕金
+    // =====================================================
+
+    public List<PoleCrossarm> getCrossarms() {
+        return Collections.unmodifiableList(crossarms);
+    }
+
+    /**
+     * 腕金を追加する。
+     *
+     * 腕金は必ず取付金具がある高さに設置する。
+     */
+    public boolean addCrossarm(
+            int relativeY,
+            float mountAngle,
+            float rotationAngle
+    ) {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+
+        if (relativeY < 0
+                || relativeY >= aboveGroundHeight) {
+            return false;
+        }
+
+        if (!hasMountingBand(relativeY)) {
+            return false;
+        }
+
+        if (!Float.isFinite(mountAngle)
+                || !Float.isFinite(rotationAngle)) {
+            return false;
+        }
+
+        // 腕金の登録数を制限
+        if (crossarms.size() >= 32) {
+            return false;
+        }
+
+        crossarms.add(new PoleCrossarm(
+                relativeY,
+                normalizeAngle(mountAngle),
+                normalizeAngle(rotationAngle)
+        ));
+
+        syncBlockEntity();
+
+        return true;
+    }
+
+    /**
+     * 腕金をインデックス指定で撤去する。
+     */
+    public boolean removeCrossarm(int index) {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+
+        if (index < 0 || index >= crossarms.size()) {
+            return false;
+        }
+
+        crossarms.remove(index);
+
+        syncBlockEntity();
+
+        return true;
+    }
+
+    /**
+     * 角度を0～360度に正規化する。
+     */
+    private static float normalizeAngle(float angle) {
+        return ((angle % 360.0F) + 360.0F) % 360.0F;
+    }
+
+    // =====================================================
+    // 同期
+    // =====================================================
 
     private void syncBlockEntity() {
         setChanged();
@@ -101,6 +219,10 @@ public class PoleBlockEntity extends BlockEntity {
             );
         }
     }
+
+    // =====================================================
+    // 電柱構造の生成
+    // =====================================================
 
     public void createInitialStructure() {
         if (level == null || level.isClientSide) {
@@ -146,6 +268,10 @@ public class PoleBlockEntity extends BlockEntity {
         setChanged();
     }
 
+    // =====================================================
+    // 電柱の高さ変更
+    // =====================================================
+
     public boolean setAboveGroundHeight(int newHeight) {
         if (level == null || level.isClientSide) {
             return false;
@@ -163,6 +289,8 @@ public class PoleBlockEntity extends BlockEntity {
         }
 
         if (newHeight > oldHeight) {
+
+            // 電柱を延長する
             for (int i = oldHeight; i < newHeight; i++) {
                 BlockPos target = worldPosition.above(i);
 
@@ -184,7 +312,10 @@ public class PoleBlockEntity extends BlockEntity {
                     return false;
                 }
             }
+
         } else {
+
+            // 電柱を短縮する
             for (int i = newHeight; i < oldHeight; i++) {
                 BlockPos target = worldPosition.above(i);
 
@@ -193,9 +324,16 @@ public class PoleBlockEntity extends BlockEntity {
                     return false;
                 }
 
-                // 取り付け金具がある高さは撤去できない
+                // 取付金具がある高さは撤去できない
                 if (mountingBandOffsets.contains(i)) {
                     return false;
+                }
+
+                // 腕金がある高さは撤去できない
+                for (PoleCrossarm crossarm : crossarms) {
+                    if (crossarm.relativeY() == i) {
+                        return false;
+                    }
                 }
 
                 for (Direction direction : Direction.values()) {
@@ -222,13 +360,22 @@ public class PoleBlockEntity extends BlockEntity {
         return true;
     }
 
+    // =====================================================
+    // 電柱撤去の確認
+    // =====================================================
+
     public boolean canRemoveStructure() {
         if (level == null || level.isClientSide) {
             return false;
         }
 
-        // 金具が残っている場合は電柱を撤去できない
+        // 金具が残っている場合は撤去できない
         if (!mountingBandOffsets.isEmpty()) {
+            return false;
+        }
+
+        // 腕金が残っている場合は撤去できない
+        if (!crossarms.isEmpty()) {
             return false;
         }
 
@@ -260,6 +407,10 @@ public class PoleBlockEntity extends BlockEntity {
         return true;
     }
 
+    // =====================================================
+    // 電柱構造の撤去
+    // =====================================================
+
     public void removeStructure() {
         if (level == null || level.isClientSide) {
             return;
@@ -284,6 +435,10 @@ public class PoleBlockEntity extends BlockEntity {
         }
     }
 
+    // =====================================================
+    // NBT保存
+    // =====================================================
+
     @Override
     protected void saveAdditional(
             CompoundTag tag,
@@ -293,12 +448,38 @@ public class PoleBlockEntity extends BlockEntity {
 
         tag.putInt(HEIGHT_TAG, aboveGroundHeight);
 
+        // 取付金具
         int[] offsets = mountingBandOffsets.stream()
                 .mapToInt(Integer::intValue)
                 .toArray();
 
         tag.putIntArray(MOUNTING_BANDS_TAG, offsets);
+
+        // 腕金
+        int[] crossarmOffsets = new int[crossarms.size()];
+        float[] crossarmMountAngles = new float[crossarms.size()];
+        float[] crossarmRotationAngles = new float[crossarms.size()];
+
+        for (int i = 0; i < crossarms.size(); i++) {
+            PoleCrossarm crossarm = crossarms.get(i);
+
+            crossarmOffsets[i] = crossarm.relativeY();
+            crossarmMountAngles[i] = crossarm.mountAngle();
+            crossarmRotationAngles[i] = crossarm.rotationAngle();
+        }
+
+        CompoundTag crossarmTag = new CompoundTag();
+
+        crossarmTag.putIntArray("Offsets", crossarmOffsets);
+        crossarmTag.putFloatArray("MountAngles", crossarmMountAngles);
+        crossarmTag.putFloatArray("RotationAngles", crossarmRotationAngles);
+
+        tag.put(CROSSARMS_TAG, crossarmTag);
     }
+
+    // =====================================================
+    // NBT読み込み
+    // =====================================================
 
     @Override
     protected void loadAdditional(
@@ -316,6 +497,7 @@ public class PoleBlockEntity extends BlockEntity {
                 Math.min(MAX_ABOVE_GROUND_HEIGHT, aboveGroundHeight)
         );
 
+        // 取付金具
         mountingBandOffsets.clear();
 
         if (tag.contains(MOUNTING_BANDS_TAG)) {
@@ -327,7 +509,63 @@ public class PoleBlockEntity extends BlockEntity {
                 }
             }
         }
+
+        // 腕金
+        crossarms.clear();
+
+        if (tag.contains(CROSSARMS_TAG)) {
+            CompoundTag crossarmTag =
+                    tag.getCompound(CROSSARMS_TAG);
+
+            int[] offsets =
+                    crossarmTag.getIntArray("Offsets");
+
+            float[] mountAngles =
+                    crossarmTag.getFloatArray("MountAngles");
+
+            float[] rotationAngles =
+                    crossarmTag.getFloatArray("RotationAngles");
+
+            int count = Math.min(
+                    offsets.length,
+                    Math.min(
+                            mountAngles.length,
+                            rotationAngles.length
+                    )
+            );
+
+            for (int i = 0; i < count; i++) {
+                int offset = offsets[i];
+                float mountAngle = mountAngles[i];
+                float rotationAngle = rotationAngles[i];
+
+                if (offset < 0
+                        || offset >= aboveGroundHeight) {
+                    continue;
+                }
+
+                // 金具が存在しない高さの腕金データは読み込まない
+                if (!mountingBandOffsets.contains(offset)) {
+                    continue;
+                }
+
+                if (!Float.isFinite(mountAngle)
+                        || !Float.isFinite(rotationAngle)) {
+                    continue;
+                }
+
+                crossarms.add(new PoleCrossarm(
+                        offset,
+                        normalizeAngle(mountAngle),
+                        normalizeAngle(rotationAngle)
+                ));
+            }
+        }
     }
+
+    // =====================================================
+    // クライアント同期パケット
+    // =====================================================
 
     @Override
     public CompoundTag getUpdateTag(
@@ -340,6 +578,10 @@ public class PoleBlockEntity extends BlockEntity {
     public ClientboundBlockEntityDataPacket getUpdatePacket() {
         return ClientboundBlockEntityDataPacket.create(this);
     }
+
+    // =====================================================
+    // 電柱に取り付けられる設備タグ
+    // =====================================================
 
     private static final TagKey<Block> POLE_ATTACHMENTS =
             TagKey.create(
