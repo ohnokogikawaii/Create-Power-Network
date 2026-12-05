@@ -9,6 +9,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
@@ -468,13 +471,25 @@ public class PoleBlockEntity extends BlockEntity {
             crossarmRotationAngles[i] = crossarm.rotationAngle();
         }
 
-        CompoundTag crossarmTag = new CompoundTag();
+        CompoundTag crossarmsTag = new CompoundTag();
 
-        crossarmTag.putIntArray("Offsets", crossarmOffsets);
-        crossarmTag.putFloatArray("MountAngles", crossarmMountAngles);
-        crossarmTag.putFloatArray("RotationAngles", crossarmRotationAngles);
+        int[] crossarmOffsets = new int[crossarms.size()];
+        ListTag mountAngles = new ListTag();
+        ListTag rotationAngles = new ListTag();
 
-        tag.put(CROSSARMS_TAG, crossarmTag);
+        for (int i = 0; i < crossarms.size(); i++) {
+            PoleCrossarm crossarm = crossarms.get(i);
+
+            offsets[i] = crossarm.relativeY();
+            mountAngles.add(FloatTag.valueOf(crossarm.mountAngle()));
+            rotationAngles.add(FloatTag.valueOf(crossarm.rotationAngle()));
+        }
+
+        crossarmsTag.putIntArray("Offsets", offsets);
+        crossarmsTag.put("MountAngles", mountAngles);
+        crossarmsTag.put("RotationAngles", rotationAngles);
+
+        tag.put("Crossarms", crossarmsTag);
     }
 
     // =====================================================
@@ -513,52 +528,38 @@ public class PoleBlockEntity extends BlockEntity {
         // 腕金
         crossarms.clear();
 
-        if (tag.contains(CROSSARMS_TAG)) {
-            CompoundTag crossarmTag =
-                    tag.getCompound(CROSSARMS_TAG);
+        if (tag.contains("Crossarms", Tag.TAG_COMPOUND)) {
+            CompoundTag crossarmsTag = tag.getCompound("Crossarms");
 
-            int[] offsets =
-                    crossarmTag.getIntArray("Offsets");
-
-            float[] mountAngles =
-                    crossarmTag.getFloatArray("MountAngles");
-
-            float[] rotationAngles =
-                    crossarmTag.getFloatArray("RotationAngles");
+            int[] offsets = crossarmsTag.getIntArray("Offsets");
+            ListTag mountAngles = crossarmsTag.getList(
+                    "MountAngles",
+                    Tag.TAG_FLOAT
+            );
+            ListTag rotationAngles = crossarmsTag.getList(
+                    "RotationAngles",
+                    Tag.TAG_FLOAT
+            );
 
             int count = Math.min(
                     offsets.length,
-                    Math.min(
-                            mountAngles.length,
-                            rotationAngles.length
-                    )
+                    Math.min(mountAngles.size(), rotationAngles.size())
             );
 
             for (int i = 0; i < count; i++) {
-                int offset = offsets[i];
-                float mountAngle = mountAngles[i];
-                float rotationAngle = rotationAngles[i];
+                int relativeY = offsets[i];
+                float mountAngle = mountAngles.getFloat(i);
+                float rotationAngle = rotationAngles.getFloat(i);
 
-                if (offset < 0
-                        || offset >= aboveGroundHeight) {
-                    continue;
+                if (mountingBandOffsets.contains(relativeY)) {
+                    crossarms.add(
+                            new PoleCrossarm(
+                                    relativeY,
+                                    mountAngle,
+                                    rotationAngle
+                            )
+                    );
                 }
-
-                // 金具が存在しない高さの腕金データは読み込まない
-                if (!mountingBandOffsets.contains(offset)) {
-                    continue;
-                }
-
-                if (!Float.isFinite(mountAngle)
-                        || !Float.isFinite(rotationAngle)) {
-                    continue;
-                }
-
-                crossarms.add(new PoleCrossarm(
-                        offset,
-                        normalizeAngle(mountAngle),
-                        normalizeAngle(rotationAngle)
-                ));
             }
         }
     }
