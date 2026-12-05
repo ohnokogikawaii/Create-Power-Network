@@ -459,18 +459,6 @@ public class PoleBlockEntity extends BlockEntity {
         tag.putIntArray(MOUNTING_BANDS_TAG, offsets);
 
         // 腕金
-        int[] crossarmOffsets = new int[crossarms.size()];
-        float[] crossarmMountAngles = new float[crossarms.size()];
-        float[] crossarmRotationAngles = new float[crossarms.size()];
-
-        for (int i = 0; i < crossarms.size(); i++) {
-            PoleCrossarm crossarm = crossarms.get(i);
-
-            crossarmOffsets[i] = crossarm.relativeY();
-            crossarmMountAngles[i] = crossarm.mountAngle();
-            crossarmRotationAngles[i] = crossarm.rotationAngle();
-        }
-
         CompoundTag crossarmsTag = new CompoundTag();
 
         int[] crossarmOffsets = new int[crossarms.size()];
@@ -480,12 +468,12 @@ public class PoleBlockEntity extends BlockEntity {
         for (int i = 0; i < crossarms.size(); i++) {
             PoleCrossarm crossarm = crossarms.get(i);
 
-            offsets[i] = crossarm.relativeY();
+            crossarmOffsets[i] = crossarm.relativeY();
             mountAngles.add(FloatTag.valueOf(crossarm.mountAngle()));
             rotationAngles.add(FloatTag.valueOf(crossarm.rotationAngle()));
         }
 
-        crossarmsTag.putIntArray("Offsets", offsets);
+        crossarmsTag.putIntArray("Offsets", crossarmOffsets);
         crossarmsTag.put("MountAngles", mountAngles);
         crossarmsTag.put("RotationAngles", rotationAngles);
 
