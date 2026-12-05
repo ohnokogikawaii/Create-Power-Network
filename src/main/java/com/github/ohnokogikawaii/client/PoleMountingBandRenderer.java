@@ -16,7 +16,7 @@ public class PoleMountingBandRenderer
         implements BlockEntityRenderer<PoleBlockEntity> {
 
     private static final double BAND_HEIGHT = 0.25;
-    private static final double BAND_THICKNESS = 0.01;
+    private static final double BAND_THICKNESS = 0.04;
 
     private static final double BAND_Y_OFFSET =
             (1.0 - BAND_HEIGHT) / 2.0;
