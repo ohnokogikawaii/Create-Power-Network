@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -26,25 +27,20 @@ import org.lwjgl.glfw.GLFW;
 public final class PoleCrossarmPlacement {
 
     private static boolean active = false;
+    private static boolean pending = false;
 
     private static BlockPos polePos;
     private static int relativeY;
 
-    // 腕金の長手方向へのスライド量
     private static float slideOffset;
-
-    // 電柱中心を軸とした回転角度
     private static float rotationAngle;
 
-    // false: 平行移動モード / true: 回転モード
     private static boolean rotationMode = false;
 
     private static final float SLIDE_SENSITIVITY = 0.01F;
     private static final float ROTATION_SENSITIVITY = 0.5F;
-
     private static final float MAX_SLIDE_OFFSET = 1.5F;
 
-    // 左クリック2回の判定時間
     private static final long DOUBLE_CLICK_INTERVAL = 350L;
     private static long firstClickTime = 0L;
 
@@ -70,6 +66,7 @@ public final class PoleCrossarmPlacement {
         rotationAngle = 0.0F;
 
         rotationMode = false;
+        pending = false;
         firstClickTime = 0L;
 
         active = true;
@@ -81,20 +78,11 @@ public final class PoleCrossarmPlacement {
         return active;
     }
 
-    /**
-     * マウス左右移動。
-     *
-     * 平行移動モード:
-     * 腕金を長手方向へスライドさせる。
-     *
-     * 回転モード:
-     * 電柱中心を軸に腕金全体を回転させる。
-     */
     public static void applyMouseDelta(
             double deltaX,
             double deltaY
     ) {
-        if (!active) {
+        if (!active || pending) {
             return;
         }
 
@@ -118,12 +106,6 @@ public final class PoleCrossarmPlacement {
         return ((angle % 360.0F) + 360.0F) % 360.0F;
     }
 
-    /**
-     * マウスボタン入力。
-     *
-     * 左クリック2回: 設置確定
-     * 右クリック: モード切り替え
-     */
     @SubscribeEvent
     public static void onMouseButton(
             InputEvent.MouseButton.Pre event
@@ -135,6 +117,10 @@ public final class PoleCrossarmPlacement {
 
         if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             event.setCanceled(true);
+
+            if (pending) {
+                return;
+            }
 
             long now = System.currentTimeMillis();
 
@@ -151,14 +137,28 @@ public final class PoleCrossarmPlacement {
         if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             event.setCanceled(true);
 
+            if (pending) {
+                return;
+            }
+
             rotationMode = !rotationMode;
             firstClickTime = 0L;
+
+            Minecraft minecraft = Minecraft.getInstance();
+
+            if (minecraft.player != null) {
+                minecraft.player.displayClientMessage(
+                        Component.literal(
+                                rotationMode
+                                        ? "腕金：回転モード"
+                                        : "腕金：平行移動モード"
+                        ),
+                        true
+                );
+            }
         }
     }
 
-    /**
-     * Escでキャンセル。
-     */
     @SubscribeEvent
     public static void onKeyInput(
             InputEvent.Key event
@@ -169,17 +169,24 @@ public final class PoleCrossarmPlacement {
 
         if (event.getKey() == GLFW.GLFW_KEY_ESCAPE
                 && event.getAction() == GLFW.GLFW_PRESS) {
+
+            if (pending) {
+                return;
+            }
+
             stop();
         }
     }
 
-    /**
-     * 設置確定。
-     */
     private static void confirmPlacement() {
-        if (!active || polePos == null) {
+        if (!active
+                || pending
+                || polePos == null) {
             return;
         }
+
+        pending = true;
+        firstClickTime = 0L;
 
         PoleNetwork.requestAddCrossarm(
                 polePos,
@@ -187,15 +194,36 @@ public final class PoleCrossarmPlacement {
                 slideOffset,
                 rotationAngle
         );
-
-        stop();
     }
 
     /**
-     * プレビュー終了。
+     * サーバーから設置結果を受け取る。
      */
+    public static void handlePlacementResult(
+            boolean success,
+            String message
+    ) {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.player != null) {
+            minecraft.player.displayClientMessage(
+                    Component.literal(message),
+                    true
+            );
+        }
+
+        if (success) {
+            stop();
+        } else {
+            // 失敗時はプレビューを残して再操作可能にする
+            pending = false;
+            firstClickTime = 0L;
+        }
+    }
+
     public static void stop() {
         active = false;
+        pending = false;
 
         polePos = null;
         relativeY = 0;
@@ -207,9 +235,6 @@ public final class PoleCrossarmPlacement {
         firstClickTime = 0L;
     }
 
-    /**
-     * 腕金プレビュー描画。
-     */
     @SubscribeEvent
     public static void onRenderLevel(
             RenderLevelStageEvent event
@@ -247,7 +272,6 @@ public final class PoleCrossarmPlacement {
         poseStack.pushPose();
 
         try {
-            // 電柱中心へ移動
             poseStack.translate(
                     polePos.getX() + 0.5 - cameraPosition.x,
                     polePos.getY() + relativeY + 0.5
@@ -262,14 +286,13 @@ public final class PoleCrossarmPlacement {
                     )
             );
 
-            // 腕金の取付位置
+            // 腕金の平行移動
             poseStack.translate(
                     slideOffset,
                     0.0,
                     -0.5
             );
 
-            // 長さ3ブロック、断面0.12ブロック
             poseStack.translate(
                     -1.5,
                     -0.06,

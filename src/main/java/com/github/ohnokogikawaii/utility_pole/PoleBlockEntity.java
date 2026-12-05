@@ -47,18 +47,13 @@ public class PoleBlockEntity extends BlockEntity {
     /**
      * 腕金の設置情報。
      *
-     * relativeY:
-     * 電柱制御ブロックからの相対高さ
-     *
-     * mountAngle:
-     * 電柱の周囲における取り付け位置
-     *
-     * rotationAngle:
-     * 腕金自体の水平回転角度
+     * relativeY: 電柱制御ブロックからの相対高さ
+     * slideOffset: 腕金の長手方向への平行移動量
+     * rotationAngle: 電柱中心を軸とした回転角度
      */
     public record PoleCrossarm(
             int relativeY,
-            float mountAngle,
+            float slideOffset,
             float rotationAngle
     ) {
     }
@@ -143,7 +138,7 @@ public class PoleBlockEntity extends BlockEntity {
      */
     public boolean addCrossarm(
             int relativeY,
-            float mountAngle,
+            float slideOffset,
             float rotationAngle
     ) {
         if (level == null || level.isClientSide) {
@@ -159,19 +154,23 @@ public class PoleBlockEntity extends BlockEntity {
             return false;
         }
 
-        if (!Float.isFinite(mountAngle)
+        if (!Float.isFinite(slideOffset)
                 || !Float.isFinite(rotationAngle)) {
             return false;
         }
 
-        // 腕金の登録数を制限
+        // スライド量の範囲を制限
+        if (Math.abs(slideOffset) > 1.5F) {
+            return false;
+        }
+
         if (crossarms.size() >= 32) {
             return false;
         }
 
         crossarms.add(new PoleCrossarm(
                 relativeY,
-                normalizeAngle(mountAngle),
+                slideOffset,
                 normalizeAngle(rotationAngle)
         ));
 
@@ -462,19 +461,25 @@ public class PoleBlockEntity extends BlockEntity {
         CompoundTag crossarmsTag = new CompoundTag();
 
         int[] crossarmOffsets = new int[crossarms.size()];
-        ListTag mountAngles = new ListTag();
+        ListTag slideOffsets = new ListTag();
         ListTag rotationAngles = new ListTag();
 
         for (int i = 0; i < crossarms.size(); i++) {
             PoleCrossarm crossarm = crossarms.get(i);
 
             crossarmOffsets[i] = crossarm.relativeY();
-            mountAngles.add(FloatTag.valueOf(crossarm.mountAngle()));
-            rotationAngles.add(FloatTag.valueOf(crossarm.rotationAngle()));
+
+            slideOffsets.add(
+                    FloatTag.valueOf(crossarm.slideOffset())
+            );
+
+            rotationAngles.add(
+                    FloatTag.valueOf(crossarm.rotationAngle())
+            );
         }
 
         crossarmsTag.putIntArray("Offsets", crossarmOffsets);
-        crossarmsTag.put("MountAngles", mountAngles);
+        crossarmsTag.put("SlideOffsets", slideOffsets);
         crossarmsTag.put("RotationAngles", rotationAngles);
 
         tag.put("Crossarms", crossarmsTag);
@@ -520,31 +525,55 @@ public class PoleBlockEntity extends BlockEntity {
             CompoundTag crossarmsTag = tag.getCompound("Crossarms");
 
             int[] offsets = crossarmsTag.getIntArray("Offsets");
-            ListTag mountAngles = crossarmsTag.getList(
-                    "MountAngles",
-                    Tag.TAG_FLOAT
-            );
+
             ListTag rotationAngles = crossarmsTag.getList(
                     "RotationAngles",
                     Tag.TAG_FLOAT
             );
 
+            boolean hasNewFormat =
+                    crossarmsTag.contains("SlideOffsets", Tag.TAG_LIST);
+
+            ListTag slideOffsets = hasNewFormat
+                    ? crossarmsTag.getList("SlideOffsets", Tag.TAG_FLOAT)
+                    : crossarmsTag.getList("MountAngles", Tag.TAG_FLOAT);
+
             int count = Math.min(
                     offsets.length,
-                    Math.min(mountAngles.size(), rotationAngles.size())
+                    Math.min(slideOffsets.size(), rotationAngles.size())
             );
 
             for (int i = 0; i < count; i++) {
                 int relativeY = offsets[i];
-                float mountAngle = mountAngles.getFloat(i);
+
+                float slideOffset;
                 float rotationAngle = rotationAngles.getFloat(i);
 
-                if (mountingBandOffsets.contains(relativeY)) {
+                if (hasNewFormat) {
+                    slideOffset = slideOffsets.getFloat(i);
+                } else {
+                    /*
+                     * 旧データ互換処理。
+                     *
+                     * 旧MountAnglesは電柱周囲の回転角度だったため、
+                     * 旧RotationAnglesと合成して新しい回転角度にする。
+                     */
+                    float oldMountAngle = slideOffsets.getFloat(i);
+
+                    slideOffset = 0.0F;
+                    rotationAngle += oldMountAngle;
+                }
+
+                if (mountingBandOffsets.contains(relativeY)
+                        && Float.isFinite(slideOffset)
+                        && Float.isFinite(rotationAngle)
+                        && Math.abs(slideOffset) <= 1.5F) {
+
                     crossarms.add(
                             new PoleCrossarm(
                                     relativeY,
-                                    mountAngle,
-                                    rotationAngle
+                                    slideOffset,
+                                    normalizeAngle(rotationAngle)
                             )
                     );
                 }

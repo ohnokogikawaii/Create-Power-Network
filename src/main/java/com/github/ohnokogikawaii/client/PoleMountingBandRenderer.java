@@ -1,3 +1,4 @@
+
 package com.github.ohnokogikawaii.client;
 
 import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
@@ -38,13 +39,15 @@ public class PoleMountingBandRenderer
             int packedLight,
             int packedOverlay
     ) {
-        if (blockEntity.getMountingBandOffsets().isEmpty()) {
+        if (blockEntity.getMountingBandOffsets().isEmpty()
+                && blockEntity.getCrossarms().isEmpty()) {
             return;
         }
 
         BlockRenderDispatcher blockRenderer =
                 Minecraft.getInstance().getBlockRenderer();
 
+        // 取付金具
         for (int offset : blockEntity.getMountingBandOffsets()) {
             poseStack.pushPose();
 
@@ -62,12 +65,8 @@ public class PoleMountingBandRenderer
                         bufferSource,
                         packedLight,
                         packedOverlay,
-                        0.0,
-                        0.0,
-                        -BAND_THICKNESS,
-                        1.0,
-                        BAND_HEIGHT,
-                        BAND_THICKNESS
+                        0.0, 0.0, -BAND_THICKNESS,
+                        1.0, BAND_HEIGHT, BAND_THICKNESS
                 );
 
                 // 右面
@@ -77,12 +76,8 @@ public class PoleMountingBandRenderer
                         bufferSource,
                         packedLight,
                         packedOverlay,
-                        1.0,
-                        0.0,
-                        0.0,
-                        BAND_THICKNESS,
-                        BAND_HEIGHT,
-                        1.0
+                        1.0, 0.0, 0.0,
+                        BAND_THICKNESS, BAND_HEIGHT, 1.0
                 );
 
                 // 背面
@@ -92,12 +87,8 @@ public class PoleMountingBandRenderer
                         bufferSource,
                         packedLight,
                         packedOverlay,
-                        0.0,
-                        0.0,
-                        1.0,
-                        1.0,
-                        BAND_HEIGHT,
-                        BAND_THICKNESS
+                        0.0, 0.0, 1.0,
+                        1.0, BAND_HEIGHT, BAND_THICKNESS
                 );
 
                 // 左面
@@ -107,12 +98,8 @@ public class PoleMountingBandRenderer
                         bufferSource,
                         packedLight,
                         packedOverlay,
-                        -BAND_THICKNESS,
-                        0.0,
-                        0.0,
-                        BAND_THICKNESS,
-                        BAND_HEIGHT,
-                        1.0
+                        -BAND_THICKNESS, 0.0, 0.0,
+                        BAND_THICKNESS, BAND_HEIGHT, 1.0
                 );
 
             } finally {
@@ -120,6 +107,7 @@ public class PoleMountingBandRenderer
             }
         }
 
+        // 腕金
         for (PoleBlockEntity.PoleCrossarm crossarm
                 : blockEntity.getCrossarms()) {
 
@@ -132,30 +120,31 @@ public class PoleMountingBandRenderer
                         0.5
                 );
 
-
-                // 電柱中心を軸に腕金全体を回転
+                // プレビューと同じ回転
                 poseStack.mulPose(
                         com.mojang.math.Axis.YP.rotationDegrees(
                                 crossarm.rotationAngle()
                         )
                 );
 
-                // 腕金の取付位置を長手方向へスライド
+                // プレビューと同じ平行移動
                 poseStack.translate(
-                        crossarm.mountAngle(),
+                        crossarm.slideOffset(),
                         0.0,
                         -0.5
                 );
 
-                // 長さ3ブロック、断面0.12ブロック
-                poseStack.translate(-1.5, -0.06, -0.06);
+                poseStack.translate(
+                        -1.5,
+                        -0.06,
+                        -0.06
+                );
 
                 poseStack.scale(
                         3.0F,
                         0.12F,
                         0.12F
                 );
-
 
                 blockRenderer.renderSingleBlock(
                         IRON_STATE,
@@ -188,6 +177,7 @@ public class PoleMountingBandRenderer
 
         try {
             poseStack.translate(x, y, z);
+
             poseStack.scale(
                     (float) scaleX,
                     (float) scaleY,
@@ -208,15 +198,19 @@ public class PoleMountingBandRenderer
     }
 
     @Override
-    public AABB getRenderBoundingBox(PoleBlockEntity blockEntity) {
+    public AABB getRenderBoundingBox(
+            PoleBlockEntity blockEntity
+    ) {
         BlockPos pos = blockEntity.getBlockPos();
 
-        return new AABB(pos)
-                .expandTowards(
-                        2.0,
-                        PoleBlockEntity.MAX_ABOVE_GROUND_HEIGHT,
-                        2.0
-                )
-                .inflate(0.2);
+        /*
+         * 腕金の回転・スライドを考慮して、
+         * 電柱の周囲に十分な描画範囲を確保する。
+         */
+        return new AABB(pos).inflate(
+                3.5,
+                PoleBlockEntity.MAX_ABOVE_GROUND_HEIGHT + 1.0,
+                3.5
+        );
     }
 }

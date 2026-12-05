@@ -127,7 +127,7 @@ public final class PoleNetwork {
     public record AddCrossarmPayload(
             BlockPos pos,
             int relativeY,
-            float mountAngle,
+            float slideOffset,
             float rotationAngle
     ) implements CustomPacketPayload {
 
@@ -148,10 +148,43 @@ public final class PoleNetwork {
                 ByteBufCodecs.VAR_INT,
                 AddCrossarmPayload::relativeY,
                 ByteBufCodecs.FLOAT,
-                AddCrossarmPayload::mountAngle,
+                AddCrossarmPayload::slideOffset,
                 ByteBufCodecs.FLOAT,
                 AddCrossarmPayload::rotationAngle,
                 AddCrossarmPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record CrossarmPlacementResultPayload(
+            BlockPos pos,
+            boolean success,
+            String message
+    ) implements CustomPacketPayload {
+
+        public static final Type<CrossarmPlacementResultPayload> TYPE =
+                new Type<>(
+                        ResourceLocation.fromNamespaceAndPath(
+                                PowerNetwork.MODID,
+                                "crossarm_placement_result"
+                        )
+                );
+
+        public static final StreamCodec<
+                RegistryFriendlyByteBuf,
+                CrossarmPlacementResultPayload
+                > STREAM_CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC,
+                CrossarmPlacementResultPayload::pos,
+                ByteBufCodecs.BOOL,
+                CrossarmPlacementResultPayload::success,
+                ByteBufCodecs.STRING_UTF8,
+                CrossarmPlacementResultPayload::message,
+                CrossarmPlacementResultPayload::new
         );
 
         @Override
@@ -234,7 +267,6 @@ public final class PoleNetwork {
             IPayloadContext context
     ) {
         context.enqueueWork(() -> {
-
             if (!(context.player() instanceof ServerPlayer player)) {
                 return;
             }
@@ -247,16 +279,23 @@ public final class PoleNetwork {
 
             if (player.distanceToSqr(pos.getCenter()) > 64.0
                     || !level.isLoaded(pos)) {
+                sendCrossarmResult(
+                        player, pos, false,
+                        "電柱が遠すぎるか、読み込まれていません。"
+                );
                 return;
             }
 
             BlockEntity entity = level.getBlockEntity(pos);
 
             if (!(entity instanceof PoleBlockEntity pole)) {
+                sendCrossarmResult(
+                        player, pos, false,
+                        "電柱の情報を取得できませんでした。"
+                );
                 return;
             }
 
-            // 腕金アイテムを保持しているか確認
             ItemStack stack = player.getMainHandItem();
 
             if (!stack.is(ModItems.POLE_CROSSARM.get())) {
@@ -264,25 +303,52 @@ public final class PoleNetwork {
             }
 
             if (!stack.is(ModItems.POLE_CROSSARM.get())) {
+                sendCrossarmResult(
+                        player, pos, false,
+                        "腕金を手に持っていません。"
+                );
                 return;
             }
 
-            // 金具の有無・高さ・角度はBlockEntity側でも検証
             boolean success = pole.addCrossarm(
                     payload.relativeY(),
-                    payload.mountAngle(),
+                    payload.slideOffset(),
                     payload.rotationAngle()
             );
 
             if (!success) {
+                sendCrossarmResult(
+                        player, pos, false,
+                        "腕金を設置できませんでした。取付金具や設置位置を確認してください。"
+                );
                 return;
             }
 
-            // クリエイティブ以外は消費
             if (!player.getAbilities().instabuild) {
                 stack.shrink(1);
             }
+
+            sendCrossarmResult(
+                    player, pos, true,
+                    "腕金を設置しました。"
+            );
         });
+    }
+
+    private static void sendCrossarmResult(
+            ServerPlayer player,
+            BlockPos pos,
+            boolean success,
+            String message
+    ) {
+        PacketDistributor.sendToPlayer(
+                player,
+                new CrossarmPlacementResultPayload(
+                        pos,
+                        success,
+                        message
+                )
+        );
     }
 
     private static void handleRemovePole(
@@ -393,14 +459,14 @@ public final class PoleNetwork {
     public static void requestAddCrossarm(
             BlockPos pos,
             int relativeY,
-            float mountAngle,
+            float slideOffset,
             float rotationAngle
     ) {
         PacketDistributor.sendToServer(
                 new AddCrossarmPayload(
                         pos,
                         relativeY,
-                        mountAngle,
+                        slideOffset,
                         rotationAngle
                 )
         );
