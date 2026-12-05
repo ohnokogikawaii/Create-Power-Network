@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Mixin(Entity.class)
@@ -41,10 +42,25 @@ public abstract class EntityCollisionMixin {
                 .expandTowards(movement)
                 .inflate(0.05);
 
-        entityColliders.addAll(
-                PoleCollisionUtil.getCollisionShapes(
+        List<VoxelShape> poleCollisions =
+                PoleCollisionUtil.getCollisionShapes(level, search);
+
+        if (poleCollisions.isEmpty()) {
+            return;
+        }
+
+        List<VoxelShape> combinedCollisions =
+                new ArrayList<>(entityColliders);
+
+        combinedCollisions.addAll(poleCollisions);
+
+        cir.setReturnValue(
+                Entity.collideBoundingBox(
+                        entity,
+                        movement,
+                        boundingBox,
                         level,
-                        search
+                        combinedCollisions
                 )
         );
     }
