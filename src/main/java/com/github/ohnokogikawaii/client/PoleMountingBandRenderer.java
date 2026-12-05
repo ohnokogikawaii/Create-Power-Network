@@ -132,20 +132,19 @@ public class PoleMountingBandRenderer
                         0.5
                 );
 
-                // 取り付け位置を電柱の周囲で移動
-                poseStack.mulPose(
-                        com.mojang.math.Axis.YP.rotationDegrees(
-                                crossarm.mountAngle()
-                        )
-                );
 
-                poseStack.translate(0.0, 0.0, -0.5);
-
-                // 腕金の向きを回転
+                // 電柱中心を軸に腕金全体を回転
                 poseStack.mulPose(
                         com.mojang.math.Axis.YP.rotationDegrees(
                                 crossarm.rotationAngle()
                         )
+                );
+
+                // 腕金の取付位置を長手方向へスライド
+                poseStack.translate(
+                        crossarm.mountAngle(),
+                        0.0,
+                        -0.5
                 );
 
                 // 長さ3ブロック、断面0.12ブロック
@@ -156,6 +155,7 @@ public class PoleMountingBandRenderer
                         0.12F,
                         0.12F
                 );
+
 
                 blockRenderer.renderSingleBlock(
                         IRON_STATE,

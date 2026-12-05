@@ -1,3 +1,4 @@
+
 package com.github.ohnokogikawaii.client;
 
 import com.github.ohnokogikawaii.PowerNetwork;
@@ -5,19 +6,17 @@ import com.github.ohnokogikawaii.network.PoleNetwork;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.lwjgl.glfw.GLFW;
-
-import net.minecraft.world.phys.Vec3;
 
 @EventBusSubscriber(
         modid = PowerNetwork.MODID,
@@ -31,10 +30,23 @@ public final class PoleCrossarmPlacement {
     private static BlockPos polePos;
     private static int relativeY;
 
-    private static float mountAngle;
+    // 腕金の長手方向へのスライド量
+    private static float slideOffset;
+
+    // 電柱中心を軸とした回転角度
     private static float rotationAngle;
 
-    private static final float MOUSE_SENSITIVITY = 0.5F;
+    // false: 平行移動モード / true: 回転モード
+    private static boolean rotationMode = false;
+
+    private static final float SLIDE_SENSITIVITY = 0.01F;
+    private static final float ROTATION_SENSITIVITY = 0.5F;
+
+    private static final float MAX_SLIDE_OFFSET = 1.5F;
+
+    // 左クリック2回の判定時間
+    private static final long DOUBLE_CLICK_INTERVAL = 350L;
+    private static long firstClickTime = 0L;
 
     private static final BlockState IRON_STATE =
             Blocks.IRON_BLOCK.defaultBlockState();
@@ -42,13 +54,7 @@ public final class PoleCrossarmPlacement {
     private PoleCrossarmPlacement() {
     }
 
-    /**
-     * 設置プレビューを開始する。
-     */
-    public static boolean start(
-            BlockPos pos,
-            int y
-    ) {
+    public static boolean start(BlockPos pos, int y) {
         Minecraft minecraft = Minecraft.getInstance();
 
         if (minecraft.player == null
@@ -60,8 +66,11 @@ public final class PoleCrossarmPlacement {
         polePos = pos.immutable();
         relativeY = y;
 
-        mountAngle = 0.0F;
+        slideOffset = 0.0F;
         rotationAngle = 0.0F;
+
+        rotationMode = false;
+        firstClickTime = 0L;
 
         active = true;
 
@@ -73,10 +82,13 @@ public final class PoleCrossarmPlacement {
     }
 
     /**
-     * マウス移動による角度変更。
+     * マウス左右移動。
      *
-     * 左右：電柱周囲の取り付け位置
-     * 上下：腕金の水平回転
+     * 平行移動モード:
+     * 腕金を長手方向へスライドさせる。
+     *
+     * 回転モード:
+     * 電柱中心を軸に腕金全体を回転させる。
      */
     public static void applyMouseDelta(
             double deltaX,
@@ -86,14 +98,20 @@ public final class PoleCrossarmPlacement {
             return;
         }
 
-        mountAngle +=
-                (float) deltaX * MOUSE_SENSITIVITY;
+        if (rotationMode) {
+            rotationAngle +=
+                    (float) deltaX * ROTATION_SENSITIVITY;
 
-        rotationAngle +=
-                (float) deltaY * MOUSE_SENSITIVITY;
+            rotationAngle = normalizeAngle(rotationAngle);
+        } else {
+            slideOffset +=
+                    (float) deltaX * SLIDE_SENSITIVITY;
 
-        mountAngle = normalizeAngle(mountAngle);
-        rotationAngle = normalizeAngle(rotationAngle);
+            slideOffset = Math.max(
+                    -MAX_SLIDE_OFFSET,
+                    Math.min(MAX_SLIDE_OFFSET, slideOffset)
+            );
+        }
     }
 
     private static float normalizeAngle(float angle) {
@@ -101,10 +119,10 @@ public final class PoleCrossarmPlacement {
     }
 
     /**
-     * マウス入力。
+     * マウスボタン入力。
      *
-     * 左クリック：確定
-     * 右クリック：キャンセル
+     * 左クリック2回: 設置確定
+     * 右クリック: モード切り替え
      */
     @SubscribeEvent
     public static void onMouseButton(
@@ -117,13 +135,24 @@ public final class PoleCrossarmPlacement {
 
         if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             event.setCanceled(true);
-            confirmPlacement();
+
+            long now = System.currentTimeMillis();
+
+            if (firstClickTime != 0L
+                    && now - firstClickTime <= DOUBLE_CLICK_INTERVAL) {
+                confirmPlacement();
+            } else {
+                firstClickTime = now;
+            }
+
             return;
         }
 
         if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             event.setCanceled(true);
-            stop();
+
+            rotationMode = !rotationMode;
+            firstClickTime = 0L;
         }
     }
 
@@ -155,7 +184,7 @@ public final class PoleCrossarmPlacement {
         PoleNetwork.requestAddCrossarm(
                 polePos,
                 relativeY,
-                mountAngle,
+                slideOffset,
                 rotationAngle
         );
 
@@ -167,14 +196,19 @@ public final class PoleCrossarmPlacement {
      */
     public static void stop() {
         active = false;
+
         polePos = null;
         relativeY = 0;
-        mountAngle = 0.0F;
+
+        slideOffset = 0.0F;
         rotationAngle = 0.0F;
+
+        rotationMode = false;
+        firstClickTime = 0L;
     }
 
     /**
-     * 腕金のプレビュー描画。
+     * 腕金プレビュー描画。
      */
     @SubscribeEvent
     public static void onRenderLevel(
@@ -213,7 +247,7 @@ public final class PoleCrossarmPlacement {
         poseStack.pushPose();
 
         try {
-            // カメラ基準のワールド座標へ変換
+            // 電柱中心へ移動
             poseStack.translate(
                     polePos.getX() + 0.5 - cameraPosition.x,
                     polePos.getY() + relativeY + 0.5
@@ -221,24 +255,26 @@ public final class PoleCrossarmPlacement {
                     polePos.getZ() + 0.5 - cameraPosition.z
             );
 
-            // 取り付け位置
-            poseStack.mulPose(
-                    com.mojang.math.Axis.YP.rotationDegrees(
-                            mountAngle
-                    )
-            );
-
-            poseStack.translate(0.0, 0.0, -0.5);
-
-            // 腕金の水平回転
+            // 電柱中心を軸に回転
             poseStack.mulPose(
                     com.mojang.math.Axis.YP.rotationDegrees(
                             rotationAngle
                     )
             );
 
+            // 腕金の取付位置
+            poseStack.translate(
+                    slideOffset,
+                    0.0,
+                    -0.5
+            );
+
             // 長さ3ブロック、断面0.12ブロック
-            poseStack.translate(-1.5, -0.06, -0.06);
+            poseStack.translate(
+                    -1.5,
+                    -0.06,
+                    -0.06
+            );
 
             poseStack.scale(
                     3.0F,
