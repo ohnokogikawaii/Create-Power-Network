@@ -1,6 +1,7 @@
 package com.github.ohnokogikawaii.network;
 
 import com.github.ohnokogikawaii.PowerNetwork;
+import com.github.ohnokogikawaii.registry.ModItems;
 import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -10,6 +11,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -122,6 +124,42 @@ public final class PoleNetwork {
         }
     }
 
+    public record AddCrossarmPayload(
+            BlockPos pos,
+            int relativeY,
+            float mountAngle,
+            float rotationAngle
+    ) implements CustomPacketPayload {
+
+        public static final Type<AddCrossarmPayload> TYPE =
+                new Type<>(
+                        ResourceLocation.fromNamespaceAndPath(
+                                PowerNetwork.MODID,
+                                "add_crossarm"
+                        )
+                );
+
+        public static final StreamCodec<
+                RegistryFriendlyByteBuf,
+                AddCrossarmPayload
+                > STREAM_CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC,
+                AddCrossarmPayload::pos,
+                ByteBufCodecs.VAR_INT,
+                AddCrossarmPayload::relativeY,
+                ByteBufCodecs.FLOAT,
+                AddCrossarmPayload::mountAngle,
+                ByteBufCodecs.FLOAT,
+                AddCrossarmPayload::rotationAngle,
+                AddCrossarmPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     @SubscribeEvent
     public static void registerPayloads(
             RegisterPayloadHandlersEvent event
@@ -139,6 +177,12 @@ public final class PoleNetwork {
                 RemovePolePayload.TYPE,
                 RemovePolePayload.STREAM_CODEC,
                 PoleNetwork::handleRemovePole
+        );
+
+        registrar.playToServer(
+                AddCrossarmPayload.TYPE,
+                AddCrossarmPayload.STREAM_CODEC,
+                PoleNetwork::handleAddCrossarm
         );
     }
 
@@ -182,6 +226,62 @@ public final class PoleNetwork {
                             : "変更できません。障害物や取付設備を確認してください。",
                     false
             );
+        });
+    }
+
+    private static void handleAddCrossarm(
+            AddCrossarmPayload payload,
+            IPayloadContext context
+    ) {
+        context.enqueueWork(() -> {
+
+            if (!(context.player() instanceof ServerPlayer player)) {
+                return;
+            }
+
+            if (!(player.level() instanceof ServerLevel level)) {
+                return;
+            }
+
+            BlockPos pos = payload.pos();
+
+            if (player.distanceToSqr(pos.getCenter()) > 64.0
+                    || !level.isLoaded(pos)) {
+                return;
+            }
+
+            BlockEntity entity = level.getBlockEntity(pos);
+
+            if (!(entity instanceof PoleBlockEntity pole)) {
+                return;
+            }
+
+            // 腕金アイテムを保持しているか確認
+            ItemStack stack = player.getMainHandItem();
+
+            if (!stack.is(ModItems.POLE_CROSSARM.get())) {
+                stack = player.getOffhandItem();
+            }
+
+            if (!stack.is(ModItems.POLE_CROSSARM.get())) {
+                return;
+            }
+
+            // 金具の有無・高さ・角度はBlockEntity側でも検証
+            boolean success = pole.addCrossarm(
+                    payload.relativeY(),
+                    payload.mountAngle(),
+                    payload.rotationAngle()
+            );
+
+            if (!success) {
+                return;
+            }
+
+            // クリエイティブ以外は消費
+            if (!player.getAbilities().instabuild) {
+                stack.shrink(1);
+            }
         });
     }
 
@@ -287,6 +387,22 @@ public final class PoleNetwork {
     public static void requestRemovePole(BlockPos pos) {
         PacketDistributor.sendToServer(
                 new RemovePolePayload(pos)
+        );
+    }
+
+    public static void requestAddCrossarm(
+            BlockPos pos,
+            int relativeY,
+            float mountAngle,
+            float rotationAngle
+    ) {
+        PacketDistributor.sendToServer(
+                new AddCrossarmPayload(
+                        pos,
+                        relativeY,
+                        mountAngle,
+                        rotationAngle
+                )
         );
     }
 }

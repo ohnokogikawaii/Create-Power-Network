@@ -1,6 +1,7 @@
 package com.github.ohnokogikawaii.mixin;
 
 import com.github.ohnokogikawaii.client.JumperControlPointPlacement;
+import com.github.ohnokogikawaii.client.PoleCrossarmPlacement;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -29,6 +30,22 @@ public abstract class MouseHandlerMixin {
     private void powernetwork$handleJumperControlPointMouse(
             CallbackInfo callback
     ) {
+        // 腕金設置プレビュー中
+        if (PoleCrossarmPlacement.isActive()) {
+
+            PoleCrossarmPlacement.applyMouseDelta(
+                    this.accumulatedDX,
+                    this.accumulatedDY
+            );
+
+            this.accumulatedDX = 0.0;
+            this.accumulatedDY = 0.0;
+
+            callback.cancel();
+            return;
+        }
+
+        // 既存のジャンパ制御点操作
         if (!JumperControlPointPlacement.isMoving()) {
             return;
         }
@@ -37,11 +54,9 @@ public abstract class MouseHandlerMixin {
                 this.accumulatedDY
         );
 
-        // 視点回転に使われる移動量を消費する。
         this.accumulatedDX = 0.0;
         this.accumulatedDY = 0.0;
 
-        // Minecraft標準の視点回転処理を実行しない。
         callback.cancel();
     }
 }

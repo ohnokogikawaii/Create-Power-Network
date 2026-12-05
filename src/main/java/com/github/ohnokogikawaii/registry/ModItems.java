@@ -3,6 +3,7 @@ package com.github.ohnokogikawaii.registry;
 import com.github.ohnokogikawaii.PowerNetwork;
 import com.github.ohnokogikawaii.pas.PASControlCableItem;
 import com.github.ohnokogikawaii.pas.SOGLinkerItem;
+import com.github.ohnokogikawaii.utility_pole.PoleCrossarmItem;
 import com.github.ohnokogikawaii.utility_pole.PoleMountingBandItem;
 import com.github.ohnokogikawaii.wire.*;
 import net.minecraft.resources.ResourceLocation;
@@ -169,6 +170,15 @@ public final class ModItems {
             ITEMS.register(
                     "pole_mounting_band",
                     () -> new PoleMountingBandItem(
+                            new Item.Properties().stacksTo(64)
+                    )
+            );
+
+    public static final DeferredItem<PoleCrossarmItem>
+            POLE_CROSSARM =
+            ITEMS.register(
+                    "pole_crossarm",
+                    () -> new PoleCrossarmItem(
                             new Item.Properties().stacksTo(64)
                     )
             );
