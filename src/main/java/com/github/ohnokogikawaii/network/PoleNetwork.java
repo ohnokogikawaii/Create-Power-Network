@@ -262,6 +262,7 @@ public final class PoleNetwork {
         });
     }
 
+
     private static void handleAddCrossarm(
             AddCrossarmPayload payload,
             IPayloadContext context
@@ -277,15 +278,16 @@ public final class PoleNetwork {
 
             BlockPos pos = payload.pos();
 
-            if (player.distanceToSqr(pos.getCenter()) > 64.0
-                    || !level.isLoaded(pos)) {
+            // 電柱のチャンク読み込み確認
+            if (!level.isLoaded(pos)) {
                 sendCrossarmResult(
                         player, pos, false,
-                        "電柱が遠すぎるか、読み込まれていません。"
+                        "電柱のチャンクが読み込まれていません。"
                 );
                 return;
             }
 
+            // 電柱情報の取得
             BlockEntity entity = level.getBlockEntity(pos);
 
             if (!(entity instanceof PoleBlockEntity pole)) {
@@ -296,6 +298,30 @@ public final class PoleNetwork {
                 return;
             }
 
+            // 設置高さの検証
+            int relativeY = payload.relativeY();
+
+            if (relativeY < 0
+                    || relativeY >= pole.getAboveGroundHeight()) {
+                sendCrossarmResult(
+                        player, pos, false,
+                        "腕金の設置高さが不正です。"
+                );
+                return;
+            }
+
+            // 実際の腕金設置位置を基準に距離を判定
+            BlockPos targetPos = pos.above(relativeY);
+
+            if (player.distanceToSqr(targetPos.getCenter()) > 64.0) {
+                sendCrossarmResult(
+                        player, pos, false,
+                        "腕金の設置位置から8ブロック以内に近づいてください。"
+                );
+                return;
+            }
+
+            // 腕金を手に持っているか確認
             ItemStack stack = player.getMainHandItem();
 
             if (!stack.is(ModItems.POLE_CROSSARM.get())) {
@@ -310,8 +336,9 @@ public final class PoleNetwork {
                 return;
             }
 
+            // 腕金設置
             boolean success = pole.addCrossarm(
-                    payload.relativeY(),
+                    relativeY,
                     payload.slideOffset(),
                     payload.rotationAngle()
             );
@@ -324,6 +351,7 @@ public final class PoleNetwork {
                 return;
             }
 
+            // アイテム消費
             if (!player.getAbilities().instabuild) {
                 stack.shrink(1);
             }
@@ -334,6 +362,7 @@ public final class PoleNetwork {
             );
         });
     }
+
 
     private static void sendCrossarmResult(
             ServerPlayer player,
