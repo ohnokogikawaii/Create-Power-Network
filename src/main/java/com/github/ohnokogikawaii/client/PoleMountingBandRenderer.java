@@ -3,6 +3,7 @@ package com.github.ohnokogikawaii.client;
 
 import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
@@ -44,11 +45,21 @@ public class PoleMountingBandRenderer
             return;
         }
 
+        var level = blockEntity.getLevel();
+
+        if (level == null) {
+            return;
+        }
+
         BlockRenderDispatcher blockRenderer =
                 Minecraft.getInstance().getBlockRenderer();
 
         // 取付金具
         for (int offset : blockEntity.getMountingBandOffsets()) {
+            int bandLight = LevelRenderer.getLightColor(
+                    level,
+                    blockEntity.getBlockPos().above(offset)
+            );
             poseStack.pushPose();
 
             try {
@@ -110,6 +121,11 @@ public class PoleMountingBandRenderer
         // 腕金
         for (PoleBlockEntity.PoleCrossarm crossarm
                 : blockEntity.getCrossarms()) {
+
+            int armLight = LevelRenderer.getLightColor(
+                    level,
+                    blockEntity.getBlockPos().above(crossarm.relativeY())
+            );
 
             poseStack.pushPose();
 
