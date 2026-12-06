@@ -351,6 +351,7 @@ public class PoleBlockEntity extends BlockEntity {
         return true;
     }
 
+
     public boolean removeCrossarmInsulator(int index) {
         if (level == null || level.isClientSide) {
             return false;
@@ -360,11 +361,38 @@ public class PoleBlockEntity extends BlockEntity {
             return false;
         }
 
+        CrossarmInsulator insulator =
+                crossarmInsulators.get(index);
+
+        // 対応する碍子エンティティを削除
+        AABB searchArea = new AABB(worldPosition)
+                .inflate(2.0, MAX_ABOVE_GROUND_HEIGHT + 2.0, 2.0);
+
+        List<InsulatorEntity> entities =
+                level.getEntitiesOfClass(
+                        InsulatorEntity.class,
+                        searchArea,
+                        entity -> entity.isAlive()
+                                && entity.isMountedAt(
+                                worldPosition,
+                                insulator.crossarmIndex(),
+                                insulator.longitudinalOffset(),
+                                insulator.mountingFace()
+                        )
+                );
+
+        for (InsulatorEntity entity : entities) {
+            entity.discard();
+        }
+
+        // 保存データからも削除
         crossarmInsulators.remove(index);
 
         syncBlockEntity();
         return true;
     }
+
+
 
     private boolean createCrossarmInsulatorEntity(
             int index,
@@ -374,25 +402,29 @@ public class PoleBlockEntity extends BlockEntity {
             return false;
         }
 
-        if (index < 0 || index >= crossarms.size()) {
+        if (index < 0 || index >= crossarmInsulators.size()) {
             return false;
         }
 
-        PoleCrossarm crossarm = crossarms.get(
-                insulator.crossarmIndex()
-        );
+        int crossarmIndex = insulator.crossarmIndex();
+
+        if (crossarmIndex < 0 || crossarmIndex >= crossarms.size()) {
+            return false;
+        }
+
+        PoleCrossarm crossarm = crossarms.get(crossarmIndex);
 
         AABB searchArea = new AABB(worldPosition)
                 .inflate(2.0, MAX_ABOVE_GROUND_HEIGHT + 2.0, 2.0);
 
-        // 既に生成済みなら重複生成しない
+        // 同じ腕金・位置・面に既にエンティティがあれば生成しない
         boolean exists = !level.getEntitiesOfClass(
                 InsulatorEntity.class,
                 searchArea,
                 entity -> entity.isAlive()
                         && entity.isMountedAt(
                         worldPosition,
-                        index,
+                        crossarmIndex,
                         insulator.longitudinalOffset(),
                         insulator.mountingFace()
                 )
@@ -418,12 +450,12 @@ public class PoleBlockEntity extends BlockEntity {
 
         entity.setCrossarmMount(
                 worldPosition,
-                index,
+                crossarmIndex,
                 insulator.longitudinalOffset(),
                 insulator.mountingFace()
         );
 
-        // 腕金の高さにエンティティを配置する
+        // 腕金の高さに配置
         entity.setPos(
                 worldPosition.getX(),
                 worldPosition.getY() + crossarm.relativeY(),
@@ -434,6 +466,7 @@ public class PoleBlockEntity extends BlockEntity {
 
         return level.addFreshEntity(entity);
     }
+
 
     @Override
     public void onLoad() {

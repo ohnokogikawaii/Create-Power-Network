@@ -124,6 +124,7 @@ public class InsulatorEntity extends Entity {
         setNoGravity(true);
     }
 
+
     @Override
     protected void defineSynchedData(
             SynchedEntityData.Builder builder
@@ -140,7 +141,17 @@ public class InsulatorEntity extends Entity {
         builder.define(DATA_OFFSET_X, 0.0F);
         builder.define(DATA_OFFSET_Y, 0.0F);
         builder.define(DATA_OFFSET_Z, 0.0F);
+
+        // 腕金取付情報
+        builder.define(DATA_CROSSARM_MOUNT, false);
+        builder.define(DATA_CROSSARM_INDEX, 0);
+        builder.define(DATA_LONGITUDINAL_OFFSET, 0.0F);
+        builder.define(
+                DATA_MOUNTING_FACE,
+                net.minecraft.core.Direction.UP.get3DDataValue()
+        );
     }
+
 
     // =====================================================
     // 碍子の種類
