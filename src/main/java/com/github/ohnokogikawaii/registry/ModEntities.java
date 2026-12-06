@@ -2,6 +2,7 @@
 package com.github.ohnokogikawaii.registry;
 
 import com.github.ohnokogikawaii.PowerNetwork;
+import com.github.ohnokogikawaii.insulator.InsulatorEntity;
 import com.github.ohnokogikawaii.pas.PASBlockEntity;
 import com.github.ohnokogikawaii.pas.PASControlCableEntity;
 import com.github.ohnokogikawaii.wire.WireBranchConnectorEntity;
@@ -68,6 +69,24 @@ public final class ModEntities {
                             .clientTrackingRange(64)
                             .updateInterval(1)
                             .build("pas_control_cable")
+            );
+
+    /**
+     * 共通碍子エンティティ。
+     *
+     * 低圧・高圧・特別高圧・送電線用・耐張碍子を
+     * ひとつのEntityクラスで管理する。
+     */
+    public static final Supplier<EntityType<InsulatorEntity>> INSULATOR =
+            ENTITY_TYPES.register("insulator", () ->
+                    EntityType.Builder.<InsulatorEntity>of(
+                                    InsulatorEntity::new,
+                                    MobCategory.MISC
+                            )
+                            .sized(0.5F, 0.75F)
+                            .clientTrackingRange(64)
+                            .updateInterval(1)
+                            .build("insulator")
             );
 
 

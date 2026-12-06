@@ -65,6 +65,11 @@ public final class PowerNetworkClient {
                 ModBlockEntities.UTILITY_POLE.get(),
                 PoleMountingBandRenderer::new
         );
+
+        event.registerEntityRenderer(
+                ModEntities.INSULATOR.get(),
+                InsulatorEntityRenderer::new
+        );
     }
 
 
