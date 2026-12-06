@@ -1,7 +1,7 @@
+
 package com.github.ohnokogikawaii.client;
 
 import com.github.ohnokogikawaii.PowerNetwork;
-import com.github.ohnokogikawaii.insulator.InsulatorBlock;
 import com.github.ohnokogikawaii.insulator.InsulatorEntity;
 import com.github.ohnokogikawaii.registry.ModBlocks;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -11,16 +11,10 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.resources.model.BakedModel;
-import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.core.Direction;
-import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.neoforged.neoforge.client.model.data.ModelData;
 
 public class InsulatorEntityRenderer
         extends EntityRenderer<InsulatorEntity> {
@@ -42,10 +36,11 @@ public class InsulatorEntityRenderer
     ) {
         BlockState state = getModelState(entity);
 
-        BlockRenderDispatcher blockRenderer =
+        var blockRenderer =
                 Minecraft.getInstance().getBlockRenderer();
 
-        BakedModel model = blockRenderer.getBlockModel(state);
+        BakedModel model =
+                blockRenderer.getBlockModel(state);
 
         poseStack.pushPose();
 
@@ -73,17 +68,21 @@ public class InsulatorEntityRenderer
 
             poseStack.translate(-0.5, -0.5, -0.5);
 
-            blockRenderer.getModelRenderer().tesselateBlock(
-                    entity.level(),
-                    model,
+            // 既存の碍子BlockEntityRendererと同じ描画方式
+            RenderType renderType = RenderType.solid();
+
+            blockRenderer.getModelRenderer().renderModel(
+                    poseStack.last(),
+                    bufferSource.getBuffer(renderType),
                     state,
-                    BlockPos.containing(entity.position()),
-                    poseStack,
-                    bufferSource.getBuffer(RenderType.solid()),
-                    false,
-                    RandomSource.create(entity.getId()),
-                    entity.getId(),
-                    OverlayTexture.NO_OVERLAY
+                    model,
+                    1.0F,
+                    1.0F,
+                    1.0F,
+                    packedLight,
+                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                    ModelData.EMPTY,
+                    renderType
             );
 
         } finally {
