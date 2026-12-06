@@ -4,6 +4,7 @@ import com.github.ohnokogikawaii.PowerNetwork;
 import com.github.ohnokogikawaii.registry.ModItems;
 import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -160,6 +161,75 @@ public final class PoleNetwork {
         }
     }
 
+    public record AddCrossarmInsulatorPayload(
+            BlockPos pos,
+            int crossarmIndex,
+            float longitudinalOffset,
+            int mountingFace,
+            boolean strain
+    ) implements CustomPacketPayload {
+
+        public static final Type<AddCrossarmInsulatorPayload> TYPE =
+                new Type<>(
+                        ResourceLocation.fromNamespaceAndPath(
+                                PowerNetwork.MODID,
+                                "add_crossarm_insulator"
+                        )
+                );
+
+        public static final StreamCodec<
+                RegistryFriendlyByteBuf,
+                AddCrossarmInsulatorPayload
+                > STREAM_CODEC = StreamCodec.composite(
+                BlockPos.STREAM_CODEC,
+                AddCrossarmInsulatorPayload::pos,
+                ByteBufCodecs.VAR_INT,
+                AddCrossarmInsulatorPayload::crossarmIndex,
+                ByteBufCodecs.FLOAT,
+                AddCrossarmInsulatorPayload::longitudinalOffset,
+                ByteBufCodecs.VAR_INT,
+                AddCrossarmInsulatorPayload::mountingFace,
+                ByteBufCodecs.BOOL,
+                AddCrossarmInsulatorPayload::strain,
+                AddCrossarmInsulatorPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record CrossarmInsulatorPlacementResultPayload(
+            boolean success,
+            String message
+    ) implements CustomPacketPayload {
+
+        public static final Type<CrossarmInsulatorPlacementResultPayload> TYPE =
+                new Type<>(
+                        ResourceLocation.fromNamespaceAndPath(
+                                PowerNetwork.MODID,
+                                "crossarm_insulator_placement_result"
+                        )
+                );
+
+        public static final StreamCodec<
+                RegistryFriendlyByteBuf,
+                CrossarmInsulatorPlacementResultPayload
+                > STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL,
+                CrossarmInsulatorPlacementResultPayload::success,
+                ByteBufCodecs.STRING_UTF8,
+                CrossarmInsulatorPlacementResultPayload::message,
+                CrossarmInsulatorPlacementResultPayload::new
+        );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     public record CrossarmPlacementResultPayload(
             BlockPos pos,
             boolean success,
@@ -216,6 +286,12 @@ public final class PoleNetwork {
                 AddCrossarmPayload.TYPE,
                 AddCrossarmPayload.STREAM_CODEC,
                 PoleNetwork::handleAddCrossarm
+        );
+
+        registrar.playToServer(
+                AddCrossarmInsulatorPayload.TYPE,
+                AddCrossarmInsulatorPayload.STREAM_CODEC,
+                PoleNetwork::handleAddCrossarmInsulator
         );
     }
 
@@ -363,6 +439,160 @@ public final class PoleNetwork {
         });
     }
 
+    private static void handleAddCrossarmInsulator(
+            AddCrossarmInsulatorPayload payload,
+            IPayloadContext context
+    ) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) {
+                return;
+            }
+
+            if (!(player.level() instanceof ServerLevel level)) {
+                return;
+            }
+
+            BlockPos pos = payload.pos();
+
+            if (!level.isLoaded(pos)
+                    || player.distanceToSqr(pos.getCenter()) > 64.0) {
+                sendCrossarmInsulatorResult(
+                        player, false,
+                        "電柱に近づいてください。"
+                );
+                return;
+            }
+
+            BlockEntity entity = level.getBlockEntity(pos);
+
+            if (!(entity instanceof PoleBlockEntity pole)) {
+                sendCrossarmInsulatorResult(
+                        player, false,
+                        "電柱の情報を取得できませんでした。"
+                );
+                return;
+            }
+
+            int crossarmIndex = payload.crossarmIndex();
+
+            if (crossarmIndex < 0
+                    || crossarmIndex >= pole.getCrossarms().size()) {
+                sendCrossarmInsulatorResult(
+                        player, false,
+                        "取り付け先の腕金が見つかりません。"
+                );
+                return;
+            }
+
+            float offset = payload.longitudinalOffset();
+
+            if (!Float.isFinite(offset)
+                    || Math.abs(offset) > 1.4F) {
+                sendCrossarmInsulatorResult(
+                        player, false,
+                        "取り付け位置が不正です。"
+                );
+                return;
+            }
+
+            int faceId = payload.mountingFace();
+
+            if (faceId < 0 || faceId >= Direction.values().length) {
+                sendCrossarmInsulatorResult(
+                        player, false,
+                        "取り付け面が不正です。"
+                );
+                return;
+            }
+
+            Direction face = Direction.from3DDataValue(faceId);
+
+            PoleBlockEntity.CrossarmInsulatorType type =
+                    payload.strain()
+                            ? PoleBlockEntity.CrossarmInsulatorType.STRAIN
+                            : PoleBlockEntity.CrossarmInsulatorType.LOW_VOLTAGE;
+
+            if (type == PoleBlockEntity.CrossarmInsulatorType.LOW_VOLTAGE
+                    && face != Direction.UP) {
+                sendCrossarmInsulatorResult(
+                        player, false,
+                        "低圧碍子は腕金の上面に取り付けてください。"
+                );
+                return;
+            }
+
+            if (type == PoleBlockEntity.CrossarmInsulatorType.STRAIN
+                    && face != Direction.NORTH
+                    && face != Direction.SOUTH) {
+                sendCrossarmInsulatorResult(
+                        player, false,
+                        "耐張碍子は腕金の側面に取り付けてください。"
+                );
+                return;
+            }
+
+            ItemStack stack = player.getMainHandItem();
+
+            boolean correctItem = payload.strain()
+                    ? stack.is(ModItems.STRAIN_INSULATOR.get())
+                    : stack.is(ModItems.LOW_VOLTAGE_INSULATOR.get());
+
+            if (!correctItem) {
+                stack = player.getOffhandItem();
+
+                correctItem = payload.strain()
+                        ? stack.is(ModItems.STRAIN_INSULATOR.get())
+                        : stack.is(ModItems.LOW_VOLTAGE_INSULATOR.get());
+            }
+
+            if (!correctItem) {
+                sendCrossarmInsulatorResult(
+                        player, false,
+                        "対応する碍子を手に持っていません。"
+                );
+                return;
+            }
+
+            boolean success = pole.addCrossarmInsulator(
+                    crossarmIndex,
+                    offset,
+                    face,
+                    type
+            );
+
+            if (!success) {
+                sendCrossarmInsulatorResult(
+                        player, false,
+                        "設置できません。設置数上限や位置を確認してください。"
+                );
+                return;
+            }
+
+            if (!player.getAbilities().instabuild) {
+                stack.shrink(1);
+            }
+
+            sendCrossarmInsulatorResult(
+                    player, true,
+                    "碍子を設置しました。"
+            );
+        });
+    }
+
+    private static void sendCrossarmInsulatorResult(
+            ServerPlayer player,
+            boolean success,
+            String message
+    ) {
+        PacketDistributor.sendToPlayer(
+                player,
+                new CrossarmInsulatorPlacementResultPayload(
+                        success,
+                        message
+                )
+        );
+    }
+
 
     private static void sendCrossarmResult(
             ServerPlayer player,
@@ -497,6 +727,24 @@ public final class PoleNetwork {
                         relativeY,
                         slideOffset,
                         rotationAngle
+                )
+        );
+    }
+
+    public static void requestAddCrossarmInsulator(
+            BlockPos pos,
+            int crossarmIndex,
+            float longitudinalOffset,
+            Direction mountingFace,
+            boolean strain
+    ) {
+        PacketDistributor.sendToServer(
+                new AddCrossarmInsulatorPayload(
+                        pos,
+                        crossarmIndex,
+                        longitudinalOffset,
+                        mountingFace.get3DDataValue(),
+                        strain
                 )
         );
     }

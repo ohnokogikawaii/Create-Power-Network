@@ -4,6 +4,7 @@ import com.github.ohnokogikawaii.PowerNetwork;
 import com.github.ohnokogikawaii.pas.PASControlCableItem;
 import com.github.ohnokogikawaii.pas.SOGLinkerItem;
 import com.github.ohnokogikawaii.utility_pole.PoleCrossarmItem;
+import com.github.ohnokogikawaii.utility_pole.PoleInsulatorItem;
 import com.github.ohnokogikawaii.utility_pole.PoleMountingBandItem;
 import com.github.ohnokogikawaii.wire.*;
 import net.minecraft.resources.ResourceLocation;
@@ -70,10 +71,14 @@ public final class ModItems {
                     )
             );
 
-    public static final DeferredItem<BlockItem> LOW_VOLTAGE_INSULATOR =
-            ITEMS.registerSimpleBlockItem(
+    public static final DeferredItem<PoleInsulatorItem> LOW_VOLTAGE_INSULATOR =
+            ITEMS.register(
                     "low_voltage_insulator",
-                    ModBlocks.LOW_VOLTAGE_INSULATOR
+                    () -> new PoleInsulatorItem(
+                            ModBlocks.LOW_VOLTAGE_INSULATOR.get(),
+                            new Item.Properties(),
+                            false
+                    )
             );
 
     public static final DeferredItem<BlockItem> HIGH_VOLTAGE_INSULATOR =
@@ -135,10 +140,14 @@ public final class ModItems {
                     )
             );
 
-    public static final DeferredItem<BlockItem> STRAIN_INSULATOR =
-            ITEMS.registerSimpleBlockItem(
+    public static final DeferredItem<PoleInsulatorItem> STRAIN_INSULATOR =
+            ITEMS.register(
                     "strain_insulator",
-                    ModBlocks.STRAIN_INSULATOR
+                    () -> new PoleInsulatorItem(
+                            ModBlocks.STRAIN_INSULATOR.get(),
+                            new Item.Properties(),
+                            true
+                    )
             );
 
     public static final DeferredItem<JumperWireItem> JUMPER_WIRE =

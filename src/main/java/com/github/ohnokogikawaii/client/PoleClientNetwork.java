@@ -67,5 +67,16 @@ public final class PoleClientNetwork {
                     );
                 })
         );
+
+        event.registrar("1").playToClient(
+                PoleNetwork.CrossarmInsulatorPlacementResultPayload.TYPE,
+                PoleNetwork.CrossarmInsulatorPlacementResultPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    PoleInsulatorPlacement.handlePlacementResult(
+                            payload.success(),
+                            payload.message()
+                    );
+                })
+        );
     }
 }

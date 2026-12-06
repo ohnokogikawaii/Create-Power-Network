@@ -2,6 +2,7 @@ package com.github.ohnokogikawaii.mixin;
 
 import com.github.ohnokogikawaii.client.JumperControlPointPlacement;
 import com.github.ohnokogikawaii.client.PoleCrossarmPlacement;
+import com.github.ohnokogikawaii.client.PoleInsulatorPlacement;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -30,9 +31,22 @@ public abstract class MouseHandlerMixin {
     private void powernetwork$handleJumperControlPointMouse(
             CallbackInfo callback
     ) {
+        // 碍子設置プレビュー中
+        if (PoleInsulatorPlacement.isActive()) {
+            PoleInsulatorPlacement.applyMouseDelta(
+                    this.accumulatedDX,
+                    this.accumulatedDY
+            );
+
+            this.accumulatedDX = 0.0;
+            this.accumulatedDY = 0.0;
+
+            callback.cancel();
+            return;
+        }
+
         // 腕金設置プレビュー中
         if (PoleCrossarmPlacement.isActive()) {
-
             PoleCrossarmPlacement.applyMouseDelta(
                     this.accumulatedDX,
                     this.accumulatedDY
