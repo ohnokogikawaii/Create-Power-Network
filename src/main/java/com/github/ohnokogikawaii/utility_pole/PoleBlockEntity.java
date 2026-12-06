@@ -32,6 +32,8 @@ public class PoleBlockEntity extends BlockEntity {
     private static final String HEIGHT_TAG = "AboveGroundHeight";
     private static final String MOUNTING_BANDS_TAG = "MountingBands";
     private static final String CROSSARMS_TAG = "Crossarms";
+    private static final String CROSSARM_INSULATORS_TAG =
+            "CrossarmInsulators";
 
     private int aboveGroundHeight =
             INITIAL_ABOVE_GROUND_HEIGHT;
@@ -42,6 +44,37 @@ public class PoleBlockEntity extends BlockEntity {
 
     // 腕金の設置情報
     private final List<PoleCrossarm> crossarms =
+            new ArrayList<>();
+
+    /**
+     * 腕金に取り付けられた碍子。
+     *
+     * crossarmIndex:
+     *   取り付け先の腕金番号
+     *
+     * longitudinalOffset:
+     *   腕金の長手方向の取り付け位置
+     *
+     * mountingFace:
+     *   腕金のローカル座標での取り付け面
+     *
+     * type:
+     *   LOW_VOLTAGE または STRAIN
+     */
+    public record CrossarmInsulator(
+            int crossarmIndex,
+            float longitudinalOffset,
+            Direction mountingFace,
+            CrossarmInsulatorType type
+    ) {
+    }
+
+    public enum CrossarmInsulatorType {
+        LOW_VOLTAGE,
+        STRAIN
+    }
+
+    private final List<CrossarmInsulator> crossarmInsulators =
             new ArrayList<>();
 
     /**
@@ -203,6 +236,90 @@ public class PoleBlockEntity extends BlockEntity {
      */
     private static float normalizeAngle(float angle) {
         return ((angle % 360.0F) + 360.0F) % 360.0F;
+    }
+
+    // =====================================================
+// 腕金用碍子
+// =====================================================
+
+    public List<CrossarmInsulator> getCrossarmInsulators() {
+        return Collections.unmodifiableList(crossarmInsulators);
+    }
+
+    public boolean addCrossarmInsulator(
+            int crossarmIndex,
+            float longitudinalOffset,
+            Direction mountingFace,
+            CrossarmInsulatorType type
+    ) {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+
+        if (crossarmIndex < 0
+                || crossarmIndex >= crossarms.size()) {
+            return false;
+        }
+
+        if (!Float.isFinite(longitudinalOffset)
+                || Math.abs(longitudinalOffset) > 1.4F) {
+            return false;
+        }
+
+        if (mountingFace == null || type == null) {
+            return false;
+        }
+
+        // 上面には低圧碍子、側面には耐張碍子
+        if (type == CrossarmInsulatorType.LOW_VOLTAGE
+                && mountingFace != Direction.UP) {
+            return false;
+        }
+
+        if (type == CrossarmInsulatorType.STRAIN
+                && mountingFace.getAxis() != Direction.Axis.Z
+                && mountingFace.getAxis() != Direction.Axis.X) {
+            return false;
+        }
+
+        // 同じ腕金の同じ位置・同じ面への重複設置を防止
+        for (CrossarmInsulator existing : crossarmInsulators) {
+            if (existing.crossarmIndex() == crossarmIndex
+                    && existing.mountingFace() == mountingFace
+                    && Math.abs(
+                    existing.longitudinalOffset()
+                            - longitudinalOffset
+            ) < 0.12F) {
+                return false;
+            }
+        }
+
+        crossarmInsulators.add(
+                new CrossarmInsulator(
+                        crossarmIndex,
+                        longitudinalOffset,
+                        mountingFace,
+                        type
+                )
+        );
+
+        syncBlockEntity();
+        return true;
+    }
+
+    public boolean removeCrossarmInsulator(int index) {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+
+        if (index < 0 || index >= crossarmInsulators.size()) {
+            return false;
+        }
+
+        crossarmInsulators.remove(index);
+
+        syncBlockEntity();
+        return true;
     }
 
     // =====================================================
@@ -483,6 +600,37 @@ public class PoleBlockEntity extends BlockEntity {
         crossarmsTag.put("RotationAngles", rotationAngles);
 
         tag.put("Crossarms", crossarmsTag);
+
+        // 腕金用碍子
+        ListTag insulatorList = new ListTag();
+
+        for (CrossarmInsulator insulator : crossarmInsulators) {
+            CompoundTag entry = new CompoundTag();
+
+            entry.putInt(
+                    "CrossarmIndex",
+                    insulator.crossarmIndex()
+            );
+
+            entry.putFloat(
+                    "LongitudinalOffset",
+                    insulator.longitudinalOffset()
+            );
+
+            entry.putString(
+                    "MountingFace",
+                    insulator.mountingFace().getName()
+            );
+
+            entry.putString(
+                    "Type",
+                    insulator.type().name()
+            );
+
+            insulatorList.add(entry);
+        }
+
+        tag.put(CROSSARM_INSULATORS_TAG, insulatorList);
     }
 
     // =====================================================
@@ -577,6 +725,72 @@ public class PoleBlockEntity extends BlockEntity {
                             )
                     );
                 }
+            }
+        }
+
+        // 腕金用碍子
+        crossarmInsulators.clear();
+
+        if (tag.contains(
+                CROSSARM_INSULATORS_TAG,
+                Tag.TAG_LIST
+        )) {
+            ListTag insulatorList = tag.getList(
+                    CROSSARM_INSULATORS_TAG,
+                    Tag.TAG_COMPOUND
+            );
+
+            for (int i = 0; i < insulatorList.size(); i++) {
+                CompoundTag entry = insulatorList.getCompound(i);
+
+                int crossarmIndex =
+                        entry.getInt("CrossarmIndex");
+
+                float longitudinalOffset =
+                        entry.getFloat("LongitudinalOffset");
+
+                Direction mountingFace =
+                        Direction.byName(
+                                entry.getString("MountingFace")
+                        );
+
+                CrossarmInsulatorType type;
+
+                try {
+                    type = CrossarmInsulatorType.valueOf(
+                            entry.getString("Type")
+                    );
+                } catch (IllegalArgumentException exception) {
+                    continue;
+                }
+
+                if (crossarmIndex < 0
+                        || crossarmIndex >= crossarms.size()
+                        || !Float.isFinite(longitudinalOffset)
+                        || Math.abs(longitudinalOffset) > 1.4F
+                        || mountingFace == null) {
+                    continue;
+                }
+
+                if (type == CrossarmInsulatorType.LOW_VOLTAGE
+                        && mountingFace != Direction.UP) {
+                    continue;
+                }
+
+                if (type == CrossarmInsulatorType.STRAIN
+                        && mountingFace.getAxis() != Direction.Axis.X
+                        && mountingFace.getAxis() != Direction.Axis.Z) {
+                    continue;
+                }
+
+                crossarmInsulators.add(
+                        new CrossarmInsulator(
+                                crossarmIndex,
+                                longitudinalOffset,
+                                mountingFace,
+                                type
+                        )
+                );
             }
         }
     }
