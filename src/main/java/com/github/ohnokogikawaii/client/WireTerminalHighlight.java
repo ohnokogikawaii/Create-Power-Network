@@ -1,6 +1,7 @@
 package com.github.ohnokogikawaii.client;
 
 import com.github.ohnokogikawaii.PowerNetwork;
+import com.github.ohnokogikawaii.utility_pole.CrossarmInsulatorUtil;
 import com.github.ohnokogikawaii.wire.ConnectionPointManager;
 import com.github.ohnokogikawaii.wire.WireConnectionPointProvider;
 import com.github.ohnokogikawaii.wire.WireItem;
@@ -80,6 +81,40 @@ public final class WireTerminalHighlight {
                 instanceof WireConnectionPointProvider provider)) {
             return;
         }
+
+
+        // 腕金上の耐張碍子を検出する
+        CrossarmInsulatorUtil.Hit crossarmHit =
+                CrossarmInsulatorUtil.findHit(
+                        minecraft.level,
+                        minecraft.player.getEyePosition(),
+                        minecraft.player.getLookAngle(),
+                        6.0
+                );
+
+        if (crossarmHit != null) {
+            Vec3 p = crossarmHit.position();
+
+            double half = 0.12;
+
+            AABB highlightBox = new AABB(
+                    p.x - half,
+                    p.y - half,
+                    p.z - half,
+                    p.x + half,
+                    p.y + half,
+                    p.z + half
+            );
+
+            renderOutline(
+                    event,
+                    highlightBox,
+                    DEFAULT_HIGHLIGHT_COLOR
+            );
+
+            return;
+        }
+
 
         /*
          * 接続点を検索する。

@@ -4,6 +4,7 @@ import com.github.ohnokogikawaii.client.JumperWireEditorScreen;
 import com.github.ohnokogikawaii.insulator.StrainInsulatorBlockEntity;
 import com.github.ohnokogikawaii.registry.ModEntities;
 import com.github.ohnokogikawaii.registry.ModItems;
+import com.github.ohnokogikawaii.utility_pole.CrossarmInsulatorUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -1036,11 +1037,23 @@ public class WireEntity extends Entity {
     }
 
     /**
-     * ブロック端子として有効な接続先か確認する。
+     * ブロック端子、または腕金用耐張碍子として
+     * 有効な接続先か確認する。
      */
-    private boolean isValidAnchor(BlockPos pos) {
-        return level().getBlockState(pos).getBlock()
-                instanceof WireConnectionPointProvider;
+    private boolean isValidAnchor(
+            BlockPos pos,
+            Vec3 endpointPosition
+    ) {
+        if (level().getBlockState(pos).getBlock()
+                instanceof WireConnectionPointProvider) {
+            return true;
+        }
+
+        return CrossarmInsulatorUtil.isCrossarmStrainEndpoint(
+                level(),
+                pos,
+                endpointPosition
+        );
     }
 
     /**
@@ -1102,7 +1115,10 @@ public class WireEntity extends Entity {
                 BlockPos pos = getEndpointA();
 
                 if (level().hasChunkAt(pos)
-                        && !isValidAnchor(pos)) {
+                        && !isValidAnchor(
+                        pos,
+                        getEndpointAWorldPosition()
+                )) {
                     discard();
                     return;
                 }
@@ -1112,13 +1128,15 @@ public class WireEntity extends Entity {
                 BlockPos pos = getEndpointB();
 
                 if (level().hasChunkAt(pos)
-                        && !isValidAnchor(pos)) {
+                        && !isValidAnchor(
+                        pos,
+                        getEndpointBWorldPosition()
+                )) {
                     discard();
                     return;
                 }
             }
         }
-
         updateAttachedEndpoints();
         updatePosition();
     }

@@ -5,6 +5,7 @@ import com.github.ohnokogikawaii.PowerNetwork;
 import com.github.ohnokogikawaii.insulator.StrainInsulatorBlock;
 import com.github.ohnokogikawaii.insulator.StrainInsulatorBlockEntity;
 import com.github.ohnokogikawaii.registry.ModEntities;
+import com.github.ohnokogikawaii.utility_pole.CrossarmInsulatorUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -145,10 +146,37 @@ public class WireItem extends Item {
             return InteractionResult.SUCCESS;
         }
 
+
         BlockPos clickedPos =
                 context.getClickedPos().immutable();
 
+        /*
+         * 腕金上の耐張碍子はブロックではなくモデルとして
+         * 描画されるため、プレイヤーの視線から接続位置を探す。
+         */
+        CrossarmInsulatorUtil.Hit crossarmHit =
+                CrossarmInsulatorUtil.findHit(
+                        level,
+                        player.getEyePosition(),
+                        player.getLookAngle(),
+                        REACH
+                );
+
+        if (crossarmHit != null) {
+            if (level.isClientSide) {
+                return InteractionResult.SUCCESS;
+            }
+
+            return selectInsulator(
+                    level,
+                    player,
+                    crossarmHit.polePos(),
+                    crossarmHit.position()
+            );
+        }
+
         var state = level.getBlockState(clickedPos);
+
 
         // 碍子は敷設ルートの始点・中間点・終点として扱う。
         // 固定式碍子
@@ -235,7 +263,12 @@ public class WireItem extends Item {
 
         boolean clickedStrain =
                 level.getBlockState(pos).getBlock()
-                        instanceof StrainInsulatorBlock;
+                        instanceof StrainInsulatorBlock
+                        || CrossarmInsulatorUtil.isCrossarmStrainEndpoint(
+                        level,
+                        pos,
+                        position
+                );
 
         EndpointSelection selection =
                 new EndpointSelection(
@@ -267,7 +300,12 @@ public class WireItem extends Item {
 // 始点が耐張碍子の場合も、次に選択した碍子を終点にする。
         boolean startIsStrain =
                 level.getBlockState(route.start.anchor()).getBlock()
-                        instanceof StrainInsulatorBlock;
+                        instanceof StrainInsulatorBlock
+                        || CrossarmInsulatorUtil.isCrossarmStrainEndpoint(
+                        level,
+                        route.start.anchor(),
+                        route.start.position()
+                );
 
         if (clickedStrain || startIsStrain) {
             return finishRoute(
@@ -1417,16 +1455,41 @@ public class WireItem extends Item {
             return InteractionResult.SUCCESS;
         }
 
-        // 始点・終点の碍子の容量を事前確認
-        for (BlockPos endpoint : List.of(
-                start.anchor(),
-                end.anchor()
-        )) {
-            var block = level.getBlockState(endpoint).getBlock();
 
-            // 耐張碍子は引き留め電線を1本だけ登録できる
+        // 始点・終点の碍子の容量を事前確認
+        for (EndpointSelection endpoint :
+                List.of(start, end)) {
+
+            BlockPos endpointPos = endpoint.anchor();
+
+            // 腕金用耐張碍子
+            if (CrossarmInsulatorUtil.isCrossarmStrainEndpoint(
+                    level,
+                    endpointPos,
+                    endpoint.position()
+            )) {
+                if (CrossarmInsulatorUtil.hasWireAtEndpoint(
+                        level,
+                        endpoint.position()
+                )) {
+                    player.displayClientMessage(
+                            Component.literal(
+                                    "この耐張碍子には、既に引き留め電線が接続されています。"
+                            ).withStyle(ChatFormatting.RED),
+                            true
+                    );
+
+                    return InteractionResult.SUCCESS;
+                }
+
+                continue;
+            }
+
+            var block = level.getBlockState(endpointPos).getBlock();
+
+            // 通常の耐張碍子
             if (block instanceof StrainInsulatorBlock) {
-                if (!(level.getBlockEntity(endpoint)
+                if (!(level.getBlockEntity(endpointPos)
                         instanceof StrainInsulatorBlockEntity be)
                         || !be.canAddRetainedWire()) {
 
@@ -1441,9 +1504,9 @@ public class WireItem extends Item {
                 }
             }
 
-            // 固定式碍子は従来どおり
+            // 固定式碍子
             else if (block instanceof InsulatorBlock) {
-                if (!(level.getBlockEntity(endpoint)
+                if (!(level.getBlockEntity(endpointPos)
                         instanceof InsulatorBlockEntity be)
                         || !be.canSupportMoreWires()) {
 
@@ -1458,6 +1521,7 @@ public class WireItem extends Item {
                 }
             }
         }
+
 
         // 中間支持点の存在と容量を事前確認
         for (InsulatorSelection support : route.supports) {
@@ -1565,11 +1629,21 @@ public class WireItem extends Item {
         if (level.getBlockState(start.anchor()).getBlock()
                 instanceof InsulatorBlock
                 || level.getBlockState(start.anchor()).getBlock()
-                instanceof StrainInsulatorBlock) {
+                instanceof StrainInsulatorBlock
+                || CrossarmInsulatorUtil.isCrossarmStrainEndpoint(
+                level,
+                start.anchor(),
+                start.position()
+        )) {
             wire.setTerminalA(true);
         }
 
-        if (endIsInsulator) {
+        if (endIsInsulator
+                || CrossarmInsulatorUtil.isCrossarmStrainEndpoint(
+                level,
+                end.anchor(),
+                end.position()
+        )) {
             wire.setTerminalB(true);
         }
 
