@@ -1,3 +1,4 @@
+
 package com.github.ohnokogikawaii.mixin;
 
 import com.github.ohnokogikawaii.client.JumperControlPointPlacement;
@@ -20,20 +21,21 @@ public abstract class MouseHandlerMixin {
     private double accumulatedDY;
 
     /**
-     * ジャンパ制御点の移動中はカメラ回転を止め、
-     * マウス上下の移動量を制御点の高さへ渡す。
+     * 腕金・碍子・ジャンパ制御点のマウス操作。
      */
     @Inject(
             method = "handleAccumulatedMovement",
             at = @At("HEAD"),
             cancellable = true
     )
-    private void powernetwork$handleJumperControlPointMouse(
+    private void powernetwork$handlePlacementMouse(
             CallbackInfo callback
     ) {
-        // 碍子設置プレビュー中
-        if (PoleInsulatorPlacement.isActive()) {
-            PoleInsulatorPlacement.applyMouseDelta(
+
+        // 腕金設置プレビュー
+        if (PoleCrossarmPlacement.isActive()) {
+
+            PoleCrossarmPlacement.applyMouseDelta(
                     this.accumulatedDX,
                     this.accumulatedDY
             );
@@ -45,11 +47,12 @@ public abstract class MouseHandlerMixin {
             return;
         }
 
-        // 腕金設置プレビュー中
-        if (PoleCrossarmPlacement.isActive()) {
-            PoleCrossarmPlacement.applyMouseDelta(
-                    this.accumulatedDX,
-                    this.accumulatedDY
+        // 腕金用碍子設置プレビュー
+        if (PoleInsulatorPlacement.isActive()) {
+
+            // PoleInsulatorPlacementはdeltaXのみ受け取る
+            PoleInsulatorPlacement.applyMouseDelta(
+                    this.accumulatedDX
             );
 
             this.accumulatedDX = 0.0;
