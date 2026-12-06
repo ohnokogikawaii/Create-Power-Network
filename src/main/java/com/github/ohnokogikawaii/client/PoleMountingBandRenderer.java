@@ -344,8 +344,27 @@ public class PoleMountingBandRenderer
                 sideZ - 0.4375F
         );
 
+        // 本体を下向きにする
         poseStack.mulPose(
                 Axis.XP.rotationDegrees(90.0F)
+        );
+
+// 取付位置を回転軸にして水平方向を反転
+// 上下の向きは維持する
+        poseStack.translate(
+                0.5F,
+                0.0F,
+                0.4375F
+        );
+
+        poseStack.mulPose(
+                Axis.YP.rotationDegrees(180.0F)
+        );
+
+        poseStack.translate(
+                -0.5F,
+                0.0F,
+                -0.4375F
         );
 
         renderInsulatorModel(
