@@ -3,16 +3,28 @@ package com.github.ohnokogikawaii.client;
 
 import com.github.ohnokogikawaii.PowerNetwork;
 import com.github.ohnokogikawaii.network.PoleNetwork;
+import com.github.ohnokogikawaii.registry.ModBlocks;
 import com.github.ohnokogikawaii.utility_pole.PoleBlockEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.resources.model.BakedModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.model.data.ModelData;
 import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(
@@ -28,8 +40,17 @@ public final class PoleInsulatorPlacement {
 
     private static BlockPos polePos;
     private static int crossarmIndex = -1;
+    private static int previousCrossarmIndex = -1;
 
+    // 照準位置
+    private static float targetOffset;
+
+    // マウスによる追加移動量
+    private static float manualOffset;
+
+    // 最終的な設置位置
     private static float longitudinalOffset;
+
     private static Direction mountingFace = Direction.UP;
 
     private static long firstClickTime;
@@ -38,8 +59,14 @@ public final class PoleInsulatorPlacement {
     private static final float MAX_OFFSET = 1.4F;
     private static final long DOUBLE_CLICK_INTERVAL = 350L;
 
+    private static final float CROSSARM_BASE_OFFSET = 0.09F;
+
     private PoleInsulatorPlacement() {
     }
+
+    // =====================================================
+    // 設置開始
+    // =====================================================
 
     public static boolean start(
             BlockPos pos,
@@ -58,6 +85,10 @@ public final class PoleInsulatorPlacement {
         strain = isStrain;
 
         crossarmIndex = -1;
+        previousCrossarmIndex = -1;
+
+        targetOffset = 0.0F;
+        manualOffset = 0.0F;
         longitudinalOffset = 0.0F;
 
         mountingFace = isStrain
@@ -109,24 +140,39 @@ public final class PoleInsulatorPlacement {
         return strain;
     }
 
+    // =====================================================
+    // マウス操作
+    // =====================================================
+
     public static void applyMouseDelta(double deltaX) {
-        if (!active || pending) {
+        if (!active || pending || crossarmIndex < 0) {
             return;
         }
 
-        longitudinalOffset += (float) deltaX * MOVE_SENSITIVITY;
+        manualOffset += (float) deltaX * MOVE_SENSITIVITY;
 
+        manualOffset = Math.max(
+                -MAX_OFFSET,
+                Math.min(MAX_OFFSET, manualOffset)
+        );
+
+        updateFinalOffset();
+    }
+
+    private static void updateFinalOffset() {
         longitudinalOffset = Math.max(
                 -MAX_OFFSET,
-                Math.min(MAX_OFFSET, longitudinalOffset)
+                Math.min(
+                        MAX_OFFSET,
+                        targetOffset + manualOffset
+                )
         );
     }
 
-    /**
-     * 視線と腕金の交差を調べる。
-     * 腕金は電柱のブロックではなく描画上の構造物なので、
-     * 通常のブロックレイ判定は使用しない。
-     */
+    // =====================================================
+    // 腕金の照準判定
+    // =====================================================
+
     public static boolean updateTarget() {
         Minecraft minecraft = Minecraft.getInstance();
 
@@ -145,18 +191,23 @@ public final class PoleInsulatorPlacement {
         }
 
         Vec3 start = minecraft.player.getEyePosition();
+
         Vec3 end = start.add(
                 minecraft.player.getLookAngle().scale(8.0)
         );
 
         double nearestDistance = Double.MAX_VALUE;
+
         int nearestIndex = -1;
+
         float nearestOffset = 0.0F;
+
         Direction nearestFace = strain
                 ? Direction.NORTH
                 : Direction.UP;
 
         for (int i = 0; i < pole.getCrossarms().size(); i++) {
+
             PoleBlockEntity.PoleCrossarm arm =
                     pole.getCrossarms().get(i);
 
@@ -202,38 +253,63 @@ public final class PoleInsulatorPlacement {
             double localX =
                     localStart.x + direction.x * t;
 
-            nearestDistance = distance;
-            nearestIndex = i;
-
-            nearestOffset = (float) Math.max(
-                    -MAX_OFFSET,
-                    Math.min(MAX_OFFSET, localX)
-            );
-
             double localZ =
                     localStart.z + direction.z * t;
 
-            nearestFace = localZ < -0.59
+            nearestDistance = distance;
+            nearestIndex = i;
+
+            /*
+             * 低圧碍子の描画位置は
+             * longitudinalOffset - 0.5
+             * なので、保存値に0.5を加算する。
+             *
+             * 耐張碍子はそのままの座標を使用する。
+             */
+            nearestOffset = (float) (
+                    strain
+                            ? localX
+                            : localX + 0.5
+            );
+
+            nearestOffset = Math.max(
+                    -MAX_OFFSET,
+                    Math.min(MAX_OFFSET, nearestOffset)
+            );
+
+            nearestFace = localZ < 0.0
                     ? Direction.NORTH
                     : Direction.SOUTH;
         }
 
         if (nearestIndex < 0) {
             crossarmIndex = -1;
+            previousCrossarmIndex = -1;
             return false;
         }
 
-        if (!strain) {
-            mountingFace = Direction.UP;
-        } else {
-            mountingFace = nearestFace;
+        // 別の腕金に照準が移った場合は調整量をリセット
+        if (previousCrossarmIndex != nearestIndex) {
+            manualOffset = 0.0F;
         }
 
+        previousCrossarmIndex = nearestIndex;
         crossarmIndex = nearestIndex;
-        longitudinalOffset = nearestOffset;
+
+        targetOffset = nearestOffset;
+
+        mountingFace = strain
+                ? nearestFace
+                : Direction.UP;
+
+        updateFinalOffset();
 
         return true;
     }
+
+    // =====================================================
+    // ワールド座標から腕金ローカル座標へ変換
+    // =====================================================
 
     private static Vec3 toLocal(
             Vec3 worldRelative,
@@ -254,7 +330,8 @@ public final class PoleInsulatorPlacement {
         double z =
                 sin * worldRelative.x
                         + cos * worldRelative.z
-                        + 0.59;
+                        + 0.5
+                        + CROSSARM_BASE_OFFSET;
 
         return new Vec3(
                 x,
@@ -263,9 +340,10 @@ public final class PoleInsulatorPlacement {
         );
     }
 
-    /**
-     * 腕金のローカルAABBとの線分交差。
-     */
+    // =====================================================
+    // 腕金AABBとの線分交差
+    // =====================================================
+
     private static double[] intersectArm(
             Vec3 origin,
             Vec3 direction
@@ -276,13 +354,13 @@ public final class PoleInsulatorPlacement {
         double[] min = {
                 -1.5,
                 -0.06,
-                -0.65 + 0.59
+                -0.06
         };
 
         double[] max = {
                 1.5,
                 0.06,
-                -0.53 + 0.59
+                0.06
         };
 
         double[] o = {
@@ -298,6 +376,7 @@ public final class PoleInsulatorPlacement {
         };
 
         for (int axis = 0; axis < 3; axis++) {
+
             if (Math.abs(d[axis]) < 1.0E-8) {
                 if (o[axis] < min[axis]
                         || o[axis] > max[axis]) {
@@ -330,6 +409,10 @@ public final class PoleInsulatorPlacement {
         return new double[]{tMin};
     }
 
+    // =====================================================
+    // マウスクリック
+    // =====================================================
+
     @SubscribeEvent
     public static void onMouseButton(
             InputEvent.MouseButton.Pre event
@@ -340,6 +423,7 @@ public final class PoleInsulatorPlacement {
         }
 
         if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+
             event.setCanceled(true);
 
             if (pending) {
@@ -366,7 +450,9 @@ public final class PoleInsulatorPlacement {
 
             if (firstClickTime != 0L
                     && now - firstClickTime <= DOUBLE_CLICK_INTERVAL) {
+
                 confirmPlacement();
+
             } else {
                 firstClickTime = now;
             }
@@ -375,6 +461,7 @@ public final class PoleInsulatorPlacement {
         }
 
         if (event.getButton() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+
             event.setCanceled(true);
 
             if (!pending) {
@@ -382,6 +469,10 @@ public final class PoleInsulatorPlacement {
             }
         }
     }
+
+    // =====================================================
+    // 設置確定
+    // =====================================================
 
     private static void confirmPlacement() {
         if (!active
@@ -402,6 +493,10 @@ public final class PoleInsulatorPlacement {
                 strain
         );
     }
+
+    // =====================================================
+    // サーバーから設置結果を受信
+    // =====================================================
 
     public static void handlePlacementResult(
             boolean success,
@@ -424,15 +519,214 @@ public final class PoleInsulatorPlacement {
         }
     }
 
+    // =====================================================
+    // プレビュー描画
+    // =====================================================
+
+    @SubscribeEvent
+    public static void onRenderLevel(
+            RenderLevelStageEvent event
+    ) {
+        if (!active
+                || event.getStage()
+                != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+            return;
+        }
+
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.level == null
+                || minecraft.player == null
+                || polePos == null) {
+            stop();
+            return;
+        }
+
+        // 毎フレーム照準先を更新
+        updateTarget();
+
+        if (crossarmIndex < 0) {
+            return;
+        }
+
+        if (!(minecraft.level.getBlockEntity(polePos)
+                instanceof PoleBlockEntity pole)) {
+            return;
+        }
+
+        if (crossarmIndex >= pole.getCrossarms().size()) {
+            return;
+        }
+
+        PoleBlockEntity.PoleCrossarm arm =
+                pole.getCrossarms().get(crossarmIndex);
+
+        BlockRenderDispatcher renderer =
+                minecraft.getBlockRenderer();
+
+        BlockState state;
+
+        if (strain) {
+            state = ModBlocks.STRAIN_INSULATOR.get()
+                    .defaultBlockState()
+                    .setValue(
+                            com.github.ohnokogikawaii.insulator.StrainInsulatorBlock.FACING,
+                            Direction.NORTH
+                    );
+        } else {
+            state = ModBlocks.LOW_VOLTAGE_INSULATOR.get()
+                    .defaultBlockState()
+                    .setValue(
+                            com.github.ohnokogikawaii.insulator.InsulatorBlock.FACING,
+                            Direction.NORTH
+                    );
+        }
+
+        PoseStack poseStack = event.getPoseStack();
+
+        if (poseStack == null) {
+            return;
+        }
+
+        Vec3 cameraPosition =
+                event.getCamera().getPosition();
+
+        var bufferSource =
+                minecraft.renderBuffers().bufferSource();
+
+        RenderType renderType = RenderType.translucent();
+
+        poseStack.pushPose();
+
+        try {
+            // 電柱中心を基準にする
+            poseStack.translate(
+                    polePos.getX() + 0.5 - cameraPosition.x,
+                    polePos.getY() + arm.relativeY() + 0.5
+                            - cameraPosition.y,
+                    polePos.getZ() + 0.5 - cameraPosition.z
+            );
+
+            // 腕金の回転
+            poseStack.mulPose(
+                    Axis.YP.rotationDegrees(
+                            arm.rotationAngle()
+                    )
+            );
+
+            // 腕金の平行移動
+            poseStack.translate(
+                    arm.slideOffset(),
+                    0.0,
+                    -0.5 - CROSSARM_BASE_OFFSET
+            );
+
+            if (strain) {
+                renderStrainPreview(
+                        poseStack,
+                        mountingFace
+                );
+            } else {
+                renderLowVoltagePreview(
+                        poseStack
+                );
+            }
+
+            BakedModel model =
+                    renderer.getBlockModel(state);
+
+            renderer.getModelRenderer().renderModel(
+                    poseStack.last(),
+                    bufferSource.getBuffer(renderType),
+                    state,
+                    model,
+                    1.0F,
+                    1.0F,
+                    1.0F,
+                    LightTexture.FULL_BRIGHT,
+                    OverlayTexture.NO_OVERLAY,
+                    ModelData.EMPTY,
+                    renderType
+            );
+
+        } finally {
+            poseStack.popPose();
+        }
+
+        bufferSource.endBatch();
+    }
+
+    // =====================================================
+    // 低圧碍子プレビュー位置
+    // =====================================================
+
+    private static void renderLowVoltagePreview(
+            PoseStack poseStack
+    ) {
+        poseStack.translate(
+                longitudinalOffset - 0.5F,
+                0.06F,
+                -0.5F
+        );
+
+        poseStack.translate(
+                0.5F,
+                0.0F,
+                0.5F
+        );
+
+        poseStack.mulPose(
+                Axis.YP.rotationDegrees(90.0F)
+        );
+
+        poseStack.translate(
+                -0.5F,
+                0.0F,
+                -0.5F
+        );
+    }
+
+    // =====================================================
+    // 耐張碍子プレビュー位置
+    // =====================================================
+
+    private static void renderStrainPreview(
+            PoseStack poseStack,
+            Direction face
+    ) {
+        float sideZ = face == Direction.NORTH
+                ? -0.06F
+                : 0.06F;
+
+        poseStack.translate(
+                longitudinalOffset - 0.5F,
+                0.0F,
+                sideZ - 0.4375F
+        );
+
+        poseStack.mulPose(
+                Axis.XP.rotationDegrees(90.0F)
+        );
+    }
+
+    // =====================================================
+    // 設置モード終了
+    // =====================================================
+
     public static void stop() {
         active = false;
         pending = false;
         strain = false;
 
         polePos = null;
-        crossarmIndex = -1;
 
+        crossarmIndex = -1;
+        previousCrossarmIndex = -1;
+
+        targetOffset = 0.0F;
+        manualOffset = 0.0F;
         longitudinalOffset = 0.0F;
+
         mountingFace = Direction.UP;
 
         firstClickTime = 0L;

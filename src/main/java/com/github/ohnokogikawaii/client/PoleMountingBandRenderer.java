@@ -259,9 +259,6 @@ public class PoleMountingBandRenderer
         }
     }
 
-// =====================================================
-// 低圧碍子
-// =====================================================
 
     private void renderCrossarmLowVoltageInsulator(
             BlockRenderDispatcher renderer,
@@ -282,14 +279,16 @@ public class PoleMountingBandRenderer
         poseStack.translate(
                 insulator.longitudinalOffset() - 0.5F,
                 0.06F,
-                -0.59F - 0.5F
+                -0.5F
         );
 
         // 溝を腕金の長手方向に合わせる
         poseStack.translate(0.5F, 0.0F, 0.5F);
+
         poseStack.mulPose(
                 Axis.YP.rotationDegrees(90.0F)
         );
+
         poseStack.translate(-0.5F, 0.0F, -0.5F);
 
         renderInsulatorModel(
@@ -302,9 +301,11 @@ public class PoleMountingBandRenderer
         );
     }
 
+
 // =====================================================
 // 耐張碍子
 // =====================================================
+
 
     private void renderCrossarmStrainInsulator(
             BlockRenderDispatcher renderer,
@@ -316,31 +317,35 @@ public class PoleMountingBandRenderer
     ) {
         Direction face = insulator.mountingFace();
 
+        // 南北どちら側でもモデル自体は同じ向きにする。
+        // 接続位置だけを側面に合わせる。
         BlockState state =
                 ModBlocks.STRAIN_INSULATOR.get()
                         .defaultBlockState()
                         .setValue(
                                 StrainInsulatorBlock.FACING,
-                                face
+                                Direction.NORTH
                         );
 
         float sideZ = face == Direction.NORTH
                 ? -0.06F
                 : 0.06F;
 
+        /*
+         * モデルの接続部はローカル座標の
+         * Z=0、Yがおよそ0.4375の位置にある。
+         *
+         * X軸90度回転で本体を下向きにする。
+         * 接続部が腕金側面に接触するよう配置する。
+         */
         poseStack.translate(
-                insulator.longitudinalOffset(),
-                -0.5F,
-                sideZ - 0.5F
+                insulator.longitudinalOffset() - 0.5F,
+                0.0F,
+                sideZ - 0.4375F
         );
 
-        poseStack.translate(-0.5F, -0.5F, -0.5F);
-
-        // 腕金の側面から下方向へ吊り下げる
         poseStack.mulPose(
-                Axis.XP.rotationDegrees(
-                        face == Direction.NORTH ? 90.0F : -90.0F
-                )
+                Axis.XP.rotationDegrees(90.0F)
         );
 
         renderInsulatorModel(
@@ -352,6 +357,7 @@ public class PoleMountingBandRenderer
                 packedOverlay
         );
     }
+
 
 // =====================================================
 // 碍子モデル共通描画
