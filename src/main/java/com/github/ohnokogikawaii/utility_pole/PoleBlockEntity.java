@@ -34,6 +34,7 @@ public class PoleBlockEntity extends BlockEntity {
     private static final String CROSSARMS_TAG = "Crossarms";
     private static final String CROSSARM_INSULATORS_TAG =
             "CrossarmInsulators";
+    public static final int MAX_INSULATORS_PER_CROSSARM = 6;
 
     private int aboveGroundHeight =
             INITIAL_ABOVE_GROUND_HEIGHT;
@@ -312,6 +313,16 @@ public class PoleBlockEntity extends BlockEntity {
             ) < 0.12F) {
                 return false;
             }
+        }
+
+        // 腕金1本につき碍子は最大6個
+        long attachedCount = crossarmInsulators.stream()
+                .filter(insulator ->
+                        insulator.crossarmIndex() == crossarmIndex)
+                .count();
+
+        if (attachedCount >= MAX_INSULATORS_PER_CROSSARM) {
+            return false;
         }
 
         crossarmInsulators.add(
