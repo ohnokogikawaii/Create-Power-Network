@@ -82,6 +82,30 @@ public class InsulatorEntity extends Entity {
                     EntityDataSerializers.FLOAT
             );
 
+    private static final EntityDataAccessor<Boolean> DATA_CROSSARM_MOUNT =
+            SynchedEntityData.defineId(
+                    InsulatorEntity.class,
+                    EntityDataSerializers.BOOLEAN
+            );
+
+    private static final EntityDataAccessor<Integer> DATA_CROSSARM_INDEX =
+            SynchedEntityData.defineId(
+                    InsulatorEntity.class,
+                    EntityDataSerializers.INT
+            );
+
+    private static final EntityDataAccessor<Float> DATA_LONGITUDINAL_OFFSET =
+            SynchedEntityData.defineId(
+                    InsulatorEntity.class,
+                    EntityDataSerializers.FLOAT
+            );
+
+    private static final EntityDataAccessor<Integer> DATA_MOUNTING_FACE =
+            SynchedEntityData.defineId(
+                    InsulatorEntity.class,
+                    EntityDataSerializers.INT
+            );
+
     /**
      * 接続している電線のUUID。
      *
@@ -161,6 +185,65 @@ public class InsulatorEntity extends Entity {
 
     private static float normalizeAngle(float angle) {
         return ((angle % 360.0F) + 360.0F) % 360.0F;
+    }
+
+    public void setCrossarmMount(
+            BlockPos anchor,
+            int crossarmIndex,
+            float longitudinalOffset,
+            net.minecraft.core.Direction mountingFace
+    ) {
+        if (anchor == null || mountingFace == null) {
+            return;
+        }
+
+        setMountAnchor(anchor, Vec3.ZERO);
+
+        entityData.set(DATA_CROSSARM_MOUNT, true);
+        entityData.set(DATA_CROSSARM_INDEX, crossarmIndex);
+        entityData.set(DATA_LONGITUDINAL_OFFSET, longitudinalOffset);
+        entityData.set(
+                DATA_MOUNTING_FACE,
+                mountingFace.get3DDataValue()
+        );
+    }
+
+    public boolean hasCrossarmMount() {
+        return entityData.get(DATA_CROSSARM_MOUNT);
+    }
+
+    public int getCrossarmIndex() {
+        return entityData.get(DATA_CROSSARM_INDEX);
+    }
+
+    public float getLongitudinalOffset() {
+        return entityData.get(DATA_LONGITUDINAL_OFFSET);
+    }
+
+    public net.minecraft.core.Direction getMountingFace() {
+        int id = entityData.get(DATA_MOUNTING_FACE);
+
+        if (id < 0 || id >= 6) {
+            return net.minecraft.core.Direction.UP;
+        }
+
+        return net.minecraft.core.Direction.from3DDataValue(id);
+    }
+
+    public boolean isMountedAt(
+            BlockPos anchor,
+            int crossarmIndex,
+            float offset,
+            net.minecraft.core.Direction face
+    ) {
+        BlockPos currentAnchor = getMountAnchor();
+
+        return hasCrossarmMount()
+                && currentAnchor != null
+                && currentAnchor.equals(anchor)
+                && getCrossarmIndex() == crossarmIndex
+                && getMountingFace() == face
+                && Math.abs(getLongitudinalOffset() - offset) < 0.001F;
     }
 
     // =====================================================
@@ -314,6 +397,10 @@ public class InsulatorEntity extends Entity {
             wires.add(entry);
         }
 
+        tag.putBoolean("CrossarmMount", hasCrossarmMount());
+        tag.putInt("CrossarmIndex", getCrossarmIndex());
+        tag.putFloat("LongitudinalOffset", getLongitudinalOffset());
+        tag.putInt("MountingFace", entityData.get(DATA_MOUNTING_FACE));
         tag.put("ConnectedWires", wires);
     }
 
@@ -374,5 +461,28 @@ public class InsulatorEntity extends Entity {
                 }
             }
         }
+
+        entityData.set(
+                DATA_CROSSARM_MOUNT,
+                tag.getBoolean("CrossarmMount")
+        );
+
+        entityData.set(
+                DATA_CROSSARM_INDEX,
+                tag.getInt("CrossarmIndex")
+        );
+
+        entityData.set(
+                DATA_LONGITUDINAL_OFFSET,
+                tag.getFloat("LongitudinalOffset")
+        );
+
+        entityData.set(
+                DATA_MOUNTING_FACE,
+                tag.contains("MountingFace")
+                        ? tag.getInt("MountingFace")
+                        : 1
+        );
+
     }
 }

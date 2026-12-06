@@ -2,8 +2,10 @@
 package com.github.ohnokogikawaii.utility_pole;
 
 import com.github.ohnokogikawaii.PowerNetwork;
+import com.github.ohnokogikawaii.insulator.InsulatorEntity;
 import com.github.ohnokogikawaii.registry.ModBlockEntities;
 import com.github.ohnokogikawaii.registry.ModBlocks;
+import com.github.ohnokogikawaii.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -18,6 +20,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -334,6 +337,16 @@ public class PoleBlockEntity extends BlockEntity {
                 )
         );
 
+        int newIndex = crossarmInsulators.size() - 1;
+
+        if (!createCrossarmInsulatorEntity(
+                newIndex,
+                crossarmInsulators.get(newIndex)
+        )) {
+            crossarmInsulators.remove(newIndex);
+            return false;
+        }
+
         syncBlockEntity();
         return true;
     }
@@ -351,6 +364,91 @@ public class PoleBlockEntity extends BlockEntity {
 
         syncBlockEntity();
         return true;
+    }
+
+    private boolean createCrossarmInsulatorEntity(
+            int index,
+            CrossarmInsulator insulator
+    ) {
+        if (level == null || level.isClientSide) {
+            return false;
+        }
+
+        if (index < 0 || index >= crossarms.size()) {
+            return false;
+        }
+
+        PoleCrossarm crossarm = crossarms.get(
+                insulator.crossarmIndex()
+        );
+
+        AABB searchArea = new AABB(worldPosition)
+                .inflate(2.0, MAX_ABOVE_GROUND_HEIGHT + 2.0, 2.0);
+
+        // 既に生成済みなら重複生成しない
+        boolean exists = !level.getEntitiesOfClass(
+                InsulatorEntity.class,
+                searchArea,
+                entity -> entity.isAlive()
+                        && entity.isMountedAt(
+                        worldPosition,
+                        index,
+                        insulator.longitudinalOffset(),
+                        insulator.mountingFace()
+                )
+        ).isEmpty();
+
+        if (exists) {
+            return true;
+        }
+
+        InsulatorEntity entity =
+                ModEntities.INSULATOR.get().create(level);
+
+        if (entity == null) {
+            return false;
+        }
+
+        entity.setInsulatorType(
+                insulator.type()
+                        == CrossarmInsulatorType.STRAIN
+                        ? InsulatorEntity.InsulatorType.STRAIN
+                        : InsulatorEntity.InsulatorType.LOW_VOLTAGE
+        );
+
+        entity.setCrossarmMount(
+                worldPosition,
+                index,
+                insulator.longitudinalOffset(),
+                insulator.mountingFace()
+        );
+
+        // 腕金の高さにエンティティを配置する
+        entity.setPos(
+                worldPosition.getX(),
+                worldPosition.getY() + crossarm.relativeY(),
+                worldPosition.getZ()
+        );
+
+        entity.setYRot(crossarm.rotationAngle());
+
+        return level.addFreshEntity(entity);
+    }
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+
+        if (level == null || level.isClientSide) {
+            return;
+        }
+
+        for (int i = 0; i < crossarmInsulators.size(); i++) {
+            createCrossarmInsulatorEntity(
+                    i,
+                    crossarmInsulators.get(i)
+            );
+        }
     }
 
     // =====================================================

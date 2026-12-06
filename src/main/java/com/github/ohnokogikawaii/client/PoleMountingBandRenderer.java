@@ -167,7 +167,7 @@ public class PoleMountingBandRenderer
                         -0.5 - CROSSARM_BASE_OFFSET
                 );
 
-                // 腕金の溝と碍子を描画
+                /*// 腕金の溝と碍子を描画
                 renderCrossarmInsulators(
                         blockEntity,
                         crossarmIndex,
@@ -175,7 +175,7 @@ public class PoleMountingBandRenderer
                         bufferSource,
                         packedLight,
                         packedOverlay
-                );
+                );*/
 
                 // 腕金の位置と寸法
                 poseStack.translate(
