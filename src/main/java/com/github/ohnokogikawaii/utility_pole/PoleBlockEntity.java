@@ -394,6 +394,7 @@ public class PoleBlockEntity extends BlockEntity {
 
 
 
+
     private boolean createCrossarmInsulatorEntity(
             int index,
             CrossarmInsulator insulator
@@ -417,33 +418,44 @@ public class PoleBlockEntity extends BlockEntity {
         AABB searchArea = new AABB(worldPosition)
                 .inflate(2.0, MAX_ABOVE_GROUND_HEIGHT + 2.0, 2.0);
 
-        // 同じ腕金・位置・面に既にエンティティがあれば生成しない
-        boolean exists = !level.getEntitiesOfClass(
-                InsulatorEntity.class,
-                searchArea,
-                entity -> entity.isAlive()
-                        && entity.isMountedAt(
-                        worldPosition,
-                        crossarmIndex,
-                        insulator.longitudinalOffset(),
-                        insulator.mountingFace()
-                )
-        ).isEmpty();
+        // 同じ取付情報を持つエンティティを検索
+        List<InsulatorEntity> existingEntities =
+                level.getEntitiesOfClass(
+                        InsulatorEntity.class,
+                        searchArea,
+                        entity -> entity.isAlive()
+                                && entity.isMountedAt(
+                                worldPosition,
+                                crossarmIndex,
+                                insulator.longitudinalOffset(),
+                                insulator.mountingFace()
+                        )
+                );
 
-        if (exists) {
-            return true;
+        InsulatorEntity entity;
+
+        if (existingEntities.isEmpty()) {
+            entity = ModEntities.INSULATOR.get().create(level);
+
+            if (entity == null) {
+                return false;
+            }
+        } else {
+            // 既存のものを再利用
+            entity = existingEntities.get(0);
+
+            // 重複しているものは削除
+            for (int i = 1; i < existingEntities.size(); i++) {
+                existingEntities.get(i).discard();
+            }
         }
 
-        InsulatorEntity entity =
-                ModEntities.INSULATOR.get().create(level);
-
-        if (entity == null) {
-            return false;
-        }
+        // 碍子の種類
+        boolean isStrain =
+                insulator.type() == CrossarmInsulatorType.STRAIN;
 
         entity.setInsulatorType(
-                insulator.type()
-                        == CrossarmInsulatorType.STRAIN
+                isStrain
                         ? InsulatorEntity.InsulatorType.STRAIN
                         : InsulatorEntity.InsulatorType.LOW_VOLTAGE
         );
@@ -455,17 +467,156 @@ public class PoleBlockEntity extends BlockEntity {
                 insulator.mountingFace()
         );
 
-        // 腕金の高さに配置
-        entity.setPos(
-                worldPosition.getX(),
-                worldPosition.getY() + crossarm.relativeY(),
-                worldPosition.getZ()
+        /*
+         * 腕金の描画座標に合わせて碍子の中心位置を計算する。
+         *
+         * 腕金の描画:
+         *   中心位置       (0.5, relativeY + 0.5, 0.5)
+         *   平行移動       (slideOffset, 0, -0.59)
+         *
+         * 低圧碍子:
+         *   長手方向       longitudinalOffset
+         *   高さ           0.56
+         *
+         * 耐張碍子:
+         *   腕金側面に合わせて位置を調整
+         */
+
+        double localX =
+                crossarm.slideOffset()
+                        + insulator.longitudinalOffset();
+
+        double localY;
+        double localZ;
+
+        float yaw;
+        float pitch;
+
+        if (isStrain) {
+            double sideZ =
+                    insulator.mountingFace() == Direction.NORTH
+                            ? -0.06
+                            : 0.06;
+
+            localY = -0.375;
+            localZ = -0.59 + sideZ + 0.0625;
+
+            // 耐張碍子は下向きにする
+            yaw = crossarm.rotationAngle() + 180.0F;
+            pitch = 90.0F;
+
+        } else {
+            localY = 0.56;
+            localZ = -0.59;
+
+            // 低圧碍子の溝方向を腕金に合わせる
+            yaw = crossarm.rotationAngle() + 90.0F;
+            pitch = 0.0F;
+        }
+
+        // 腕金の回転角度をラジアンに変換
+        double radians = Math.toRadians(
+                crossarm.rotationAngle()
         );
 
-        entity.setYRot(crossarm.rotationAngle());
+        double cos = Math.cos(radians);
+        double sin = Math.sin(radians);
+
+        // 腕金のローカル座標をワールド座標へ変換
+        double rotatedX =
+                localX * cos + localZ * sin;
+
+        double rotatedZ =
+                -localX * sin + localZ * cos;
+
+        double worldX =
+                worldPosition.getX() + rotatedX;
+
+        double worldY =
+                worldPosition.getY()
+                        + crossarm.relativeY()
+                        + localY;
+
+        double worldZ =
+                worldPosition.getZ() + rotatedZ;
+
+        entity.setPos(worldX, worldY, worldZ);
+
+        entity.setOrientation(
+                yaw,
+                pitch,
+                0.0F
+        );
+
+        // 新規生成した場合のみワールドへ追加
+        if (entity.level() != level) {
+            return false;
+        }
+
+        if (entity.getUUID() == null) {
+            return false;
+        }
+
+        if (entity.isAddedToLevel()) {
+            return true;
+        }
 
         return level.addFreshEntity(entity);
     }
+
+
+
+    private void reconcileCrossarmInsulatorEntities() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+
+        AABB searchArea = new AABB(worldPosition)
+                .inflate(2.0, MAX_ABOVE_GROUND_HEIGHT + 2.0, 2.0);
+
+        List<InsulatorEntity> entities =
+                level.getEntitiesOfClass(
+                        InsulatorEntity.class,
+                        searchArea,
+                        entity -> entity.isAlive()
+                                && entity.hasCrossarmMount()
+                                && worldPosition.equals(
+                                entity.getMountAnchor()
+                        )
+                );
+
+        // 保存データに存在しない碍子エンティティを削除
+        for (InsulatorEntity entity : entities) {
+            boolean registered = false;
+
+            for (CrossarmInsulator insulator : crossarmInsulators) {
+                if (entity.isMountedAt(
+                        worldPosition,
+                        insulator.crossarmIndex(),
+                        insulator.longitudinalOffset(),
+                        insulator.mountingFace()
+                )) {
+                    registered = true;
+                    break;
+                }
+            }
+
+            if (!registered) {
+                entity.discard();
+            }
+        }
+
+        // 保存データとエンティティを照合
+        // 既存エンティティは再利用し、位置と姿勢を更新する
+        for (int i = 0; i < crossarmInsulators.size(); i++) {
+            createCrossarmInsulatorEntity(
+                    i,
+                    crossarmInsulators.get(i)
+            );
+        }
+    }
+
+
 
 
     @Override
@@ -476,13 +627,9 @@ public class PoleBlockEntity extends BlockEntity {
             return;
         }
 
-        for (int i = 0; i < crossarmInsulators.size(); i++) {
-            createCrossarmInsulatorEntity(
-                    i,
-                    crossarmInsulators.get(i)
-            );
-        }
+        reconcileCrossarmInsulatorEntities();
     }
+
 
     // =====================================================
     // 同期
