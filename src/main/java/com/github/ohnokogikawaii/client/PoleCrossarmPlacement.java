@@ -47,6 +47,8 @@ public final class PoleCrossarmPlacement {
     private static final BlockState IRON_STATE =
             Blocks.IRON_BLOCK.defaultBlockState();
 
+    private static final float CROSSARM_BASE_OFFSET = 0.09F;
+
     private PoleCrossarmPlacement() {
     }
 
@@ -290,7 +292,7 @@ public final class PoleCrossarmPlacement {
             poseStack.translate(
                     slideOffset,
                     0.0,
-                    -0.5
+                    -0.5 - CROSSARM_BASE_OFFSET
             );
 
             poseStack.translate(
