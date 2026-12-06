@@ -3,7 +3,6 @@ package com.github.ohnokogikawaii.mixin;
 
 import com.github.ohnokogikawaii.client.JumperControlPointPlacement;
 import com.github.ohnokogikawaii.client.PoleCrossarmPlacement;
-import com.github.ohnokogikawaii.client.PoleInsulatorPlacement;
 import net.minecraft.client.MouseHandler;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -21,7 +20,9 @@ public abstract class MouseHandlerMixin {
     private double accumulatedDY;
 
     /**
-     * 腕金・碍子・ジャンパ制御点のマウス操作。
+     * 腕金・ジャンパ制御点のマウス操作。
+     *
+     * 碍子設置中は通常の視点操作を妨げない。
      */
     @Inject(
             method = "handleAccumulatedMovement",
@@ -47,20 +48,8 @@ public abstract class MouseHandlerMixin {
             return;
         }
 
-        // 腕金用碍子設置プレビュー
-        if (PoleInsulatorPlacement.isActive()) {
-
-            // PoleInsulatorPlacementはdeltaXのみ受け取る
-            PoleInsulatorPlacement.applyMouseDelta(
-                    this.accumulatedDX
-            );
-
-            this.accumulatedDX = 0.0;
-            this.accumulatedDY = 0.0;
-
-            callback.cancel();
-            return;
-        }
+        // 碍子設置中はここで何も処理しない。
+        // Minecraft本来の視点移動を許可する。
 
         // 既存のジャンパ制御点操作
         if (!JumperControlPointPlacement.isMoving()) {

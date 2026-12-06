@@ -57,7 +57,7 @@ public final class PoleInsulatorPlacement {
 
     private static final float MOVE_SENSITIVITY = 0.01F;
     private static final float MAX_OFFSET = 1.4F;
-    private static final long DOUBLE_CLICK_INTERVAL = 350L;
+    private static final long DOUBLE_CLICK_INTERVAL = 500L;
 
     private static final float CROSSARM_BASE_OFFSET = 0.09F;
 
@@ -469,6 +469,39 @@ public final class PoleInsulatorPlacement {
             }
         }
     }
+
+
+    /**
+     * ESCキーで碍子設置モードをキャンセルする。
+     */
+    @SubscribeEvent
+    public static void onKeyInput(InputEvent.Key event) {
+        if (!active) {
+            return;
+        }
+
+        if (event.getKey() == GLFW.GLFW_KEY_ESCAPE
+                && event.getAction() == GLFW.GLFW_PRESS) {
+
+            // サーバーへ設置要求を送信済みの場合は、
+            // 結果を受け取るまで状態を維持する。
+            if (pending) {
+                return;
+            }
+
+            stop();
+
+            Minecraft minecraft = Minecraft.getInstance();
+
+            if (minecraft.player != null) {
+                minecraft.player.displayClientMessage(
+                        Component.literal("碍子の設置をキャンセルしました。"),
+                        true
+                );
+            }
+        }
+    }
+
 
     // =====================================================
     // 設置確定
