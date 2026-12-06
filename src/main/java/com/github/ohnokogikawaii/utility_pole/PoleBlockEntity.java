@@ -212,9 +212,6 @@ public class PoleBlockEntity extends BlockEntity {
         return true;
     }
 
-    /**
-     * 腕金をインデックス指定で撤去する。
-     */
     public boolean removeCrossarm(int index) {
         if (level == null || level.isClientSide) {
             return false;
@@ -224,10 +221,33 @@ public class PoleBlockEntity extends BlockEntity {
             return false;
         }
 
+        // 碍子が取り付けられている腕金は撤去できない
+        for (CrossarmInsulator insulator : crossarmInsulators) {
+            if (insulator.crossarmIndex() == index) {
+                return false;
+            }
+        }
+
         crossarms.remove(index);
 
-        syncBlockEntity();
+        // 後続の腕金に付いている碍子の参照番号を補正
+        for (int i = 0; i < crossarmInsulators.size(); i++) {
+            CrossarmInsulator insulator = crossarmInsulators.get(i);
 
+            if (insulator.crossarmIndex() > index) {
+                crossarmInsulators.set(
+                        i,
+                        new CrossarmInsulator(
+                                insulator.crossarmIndex() - 1,
+                                insulator.longitudinalOffset(),
+                                insulator.mountingFace(),
+                                insulator.type()
+                        )
+                );
+            }
+        }
+
+        syncBlockEntity();
         return true;
     }
 
@@ -277,8 +297,8 @@ public class PoleBlockEntity extends BlockEntity {
         }
 
         if (type == CrossarmInsulatorType.STRAIN
-                && mountingFace.getAxis() != Direction.Axis.Z
-                && mountingFace.getAxis() != Direction.Axis.X) {
+                && mountingFace != Direction.NORTH
+                && mountingFace != Direction.SOUTH) {
             return false;
         }
 
@@ -778,8 +798,8 @@ public class PoleBlockEntity extends BlockEntity {
                 }
 
                 if (type == CrossarmInsulatorType.STRAIN
-                        && mountingFace.getAxis() != Direction.Axis.X
-                        && mountingFace.getAxis() != Direction.Axis.Z) {
+                        && mountingFace != Direction.NORTH
+                        && mountingFace != Direction.SOUTH) {
                     continue;
                 }
 
